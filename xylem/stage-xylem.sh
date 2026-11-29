@@ -1,16 +1,18 @@
 #!/bin/sh
 # stage-xylem.sh: build Leaf's launcher payload for xylem (OS=xylem) and copy
-# it to the card of a unit over SSH, where the OS starts it.
+# it to the card of a unit over SSH, where the OS starts it. With --games, also
+# what starting a game needs: RetroArch, cores, and a standalone emulator.
 #
-#   xylem/stage-xylem.sh [--no-build] [--no-wait] [--assemble-only] [HOST]
+#   xylem/stage-xylem.sh [--games] [--cores "LIST"|all] [--pak DIR]...
+#                        [--no-build] [--no-wait] [--assemble-only] [HOST]
 #
 # HOST defaults to 10.61.0.1, Green Genes' MLP1 over the USB cable. The SSH
 # key is LEAF_XYLEM_SSH_KEY, else GG_SSH_KEY, else ssh's own choice; there is
 # no host-key pinning (xylem makes a new host key every boot, and the link is
 # the cable).
 #
-# The payload is the launcher alone, in Leaf's card layout under the card's
-# games partition (/mnt/sdcard), no games or emulators:
+# The payload, in Leaf's card layout under the card's games partition
+# (/mnt/sdcard); no games:
 #
 #   .system/leaf/platforms/mlp1/launcher/leaf-xylem-session   the entry point
 #   .system/leaf/platforms/mlp1/launcher/bin/     jawakad and the other nine
@@ -18,17 +20,39 @@
 #                                                 fonts, Catastrophe's assets
 #   .system/leaf/platforms/mlp1/                  the switcher's device/mlp1
 #                                                 defaults (no boot animation),
-#                                                 compiled i18n, platform.d
+#                                                 compiled i18n, platform.d,
+#                                                 then xylem/overlay over them
+#                                                 (the Leaf Gamepad's RetroArch
+#                                                 autoconfig)
 #   Themes/                                       the bundled user themes
 #   Roms/ Images/ ... (empty)                     the public folders
+#
+# and with --games, under .system/leaf/platforms/mlp1/:
+#
+#   bin/retroarch, lib/retroarch, lib/ffmpeg      retroarch-builds' MLP1 output,
+#                                                 the binaries stock ships, with
+#                                                 the SDL and FFmpeg beside them
+#   cores/, info/                                 Cores-spruce's MLP1 output:
+#                                                 CORES (--cores), by default
+#                                                 snes9x and pcsx_rearmed
+#   shaders/, assets/                             RetroArch's shaders and menu
+#                                                 assets (retroarch-builds)
+#   emulators/ppsspp                              PPSSPP-spruce's package built
+#                                                 with MLP1_WAYLAND_WSI=ON
+#
+# plus each --pak DIR (a built .pak folder) at Apps/mlp1/. A game's recording
+# isn't staged: it encodes with Rockchip's MPP, which mainline doesn't have.
+# The binaries in --games are built with the MLP1 (stock) toolchain, and the
+# script checks on the unit that the image's loader resolves each of them.
 #
 # No launcher/lib: the image has the libraries (SDL2_ttf, SDL2_image,
 # libcurl over OpenSSL 3, SQLite with FTS5). The script checks the unit for
 # them first and stops if one is missing.
 #
-# On the unit it stops Leaf (/etc/init.d/leaf stop, Green Genes' boot hook),
-# replaces the launcher and the platform files it stages (never .userdata,
-# .umrk or anything else on the card), then lets the hook start it again and
+# On the unit it stops if a game runs, then stops Leaf (/etc/init.d/leaf stop,
+# Green Genes' boot hook), replaces the launcher and the platform files it
+# stages (never .userdata, .umrk, games or anything else on the card; cores and
+# emulators it doesn't stage stay), then lets the hook start it again and
 # waits for the launcher to come up (--no-wait: doesn't wait). On an image
 # without the hook it says how to start the session by hand.
 #
@@ -42,9 +66,16 @@ set -eu
 build=1
 wait=1
 send=1
+games=0
+paks=
 host=
 while [ $# -gt 0 ]; do
 	case $1 in
+	--games) games=1 ;;
+	--cores) games=1; CORES=${2:?--cores needs a list}; shift ;;
+	--pak) [ -f "${2:-}/pak.json" ] || { echo "stage-xylem: no pak.json in ${2:-}" >&2; exit 2; }
+		paks="$paks$(cd "$2" && pwd)
+"; shift ;;
 	--no-build) build=0 ;;
 	--no-wait) wait=0 ;;
 	--assemble-only) send=0 ;;
@@ -74,11 +105,24 @@ platform_dir=$pkg/.system/leaf/platforms/$PLATFORM
 launcher=$platform_dir/launcher
 BINS="jawakad jawaka-launcher jawaka-menu jawaka-osd jawaka-platformctl jawaka-inhibitctl jawaka-retroarchctl jawaka-retroarch-runner jawaka-update-runner jawaka-ledd"
 PUBLIC_DIRS="Roms Images Videos Apps BIOS Saves States Cheats Themes"
+# --games
+RETROARCH_BUILDS_DIR=${RETROARCH_BUILDS_DIR:-$workspace/retroarch-builds}
+CORES_SPRUCE_DIR=${CORES_SPRUCE_DIR:-$workspace/Cores-spruce}
+PPSSPP_SPRUCE_DIR=${PPSSPP_SPRUCE_DIR:-$workspace/PPSSPP-spruce}
+PPSSPP_PACKAGE=${PPSSPP_PACKAGE:-$PPSSPP_SPRUCE_DIR/output/mlp1/ppsspp}
+RA_OUT=$RETROARCH_BUILDS_DIR/output/mlp1
+CORES_OUT=$CORES_SPRUCE_DIR/output/mlp1
+CORES=${CORES:-snes9x pcsx_rearmed}
 # What the image must have instead of launcher/lib
 LIBS="libSDL2-2.0.so.0 libSDL2_ttf-2.0.so.0 libSDL2_image-2.0.so.0 libcurl.so.4 libssl.so.3 libcrypto.so.3 libsqlite3.so.0 libwayland-client.so.0"
 
 say() { echo "stage-xylem: $*"; }
 die() { echo "stage-xylem: $*" >&2; exit 1; }
+
+if [ "$games" = 1 ]; then
+	LIBS="$LIBS libEGL.so.1 libGLESv2.so.2 libvulkan.so.1 libpulse.so.0 libasound.so.2 libfreetype.so.6 libwayland-egl.so.1 libwayland-cursor.so.0 libxkbcommon.so.0"
+	[ "$CORES" != all ] || CORES=$(cd "$CORES_OUT/cores" && ls ./*_libretro.so | sed -e 's#^\./##' -e 's/_libretro\.so$//')
+fi
 
 for d in "$JAWAKA_DIR" "$CATASTROPHE_DIR" "$OVERLAY"; do
 	[ -d "$d" ] || die "no checkout at $d (set JAWAKA_DIR, CATASTROPHE_DIR, LAUNCHER_SWITCHER_DIR)"
@@ -107,6 +151,9 @@ if [ "$send" = 1 ]; then
 	card*) die "$host has nothing mounted at $CARD (xylem's games partition)" ;;
 	*) die "$host's image lacks $(echo $missing | tr '\n' ' '): flash a newer image" ;;
 	esac
+	# Never under someone's game: Leaf's stop would end it
+	running=$(ssh_ "pidof retroarch PPSSPPSDL flycast drastic mupen64plus yabasanshiro 2> /dev/null; true")
+	[ -z "$running" ] || die "a game runs on $host (pid $running): quit it first"
 fi
 
 # ── Build ───────────────────────────────────────────────────────────────────
@@ -167,8 +214,63 @@ if [ -d "$JAWAKA_DIR/platform/$PLATFORM/platform.d" ]; then
 	cp -Rf "$JAWAKA_DIR/platform/$PLATFORM/platform.d/." "$platform_dir/platform.d/"
 fi
 find "$platform_dir/platform.d" -type f -exec chmod 755 {} +
+# What xylem needs on top of the stock defaults, or in place of them
+cp -Rf "$leaf/xylem/overlay/." "$platform_dir/"
+
+# ── Games ───────────────────────────────────────────────────────────────────
+# stage/mlp1.mk's own sources, checks and layout (its targets build for stock
+# and stage over ADB, so the copying is here)
+if [ "$games" = 1 ]; then
+	[ -f "$RA_OUT/bin/retroarch" ] || die "no RetroArch in $RA_OUT (make stage-retroarch builds it)"
+	python3 "$leaf/scripts/validate-mlp1-retroarch-build.py" \
+		--binary "$RA_OUT/bin/retroarch" --manifest "$RA_OUT/build-manifest.json" \
+		--expected-patch-set "$(grep -v '^#' "$leaf/config/mlp1-retroarch-patch-set.txt" | grep -v '^$' | head -1)" \
+		--retroarch-builds-dir "$RETROARCH_BUILDS_DIR" > /dev/null || die "refusing to stage an unverified RetroArch"
+	mkdir -p "$platform_dir/bin" "$platform_dir/lib/retroarch" "$platform_dir/lib/ffmpeg" \
+		"$platform_dir/cores" "$platform_dir/info" "$platform_dir/shaders" "$platform_dir/assets"
+	cp -f "$RA_OUT/bin/retroarch" "$platform_dir/bin/retroarch"
+	cp -f "$RA_OUT/build-manifest.json" "$platform_dir/bin/retroarch.build-manifest.json"
+	cp -f "$RA_OUT/lib/retroarch/libSDL2-2.0.so.0" "$platform_dir/lib/retroarch/"
+	# RetroArch links FFmpeg, so it needs these to start; the ffmpeg program,
+	# the recording preset and its script stay out (no MPP on mainline)
+	cp -f "$RA_OUT"/ffmpeg/flat/*.so.* "$platform_dir/lib/ffmpeg/"
+	# The cores' hashes against Cores-spruce's build report, as for stock
+	manifest=$(python3 "$CORES_SPRUCE_DIR/scripts/mlp1-core-report.py" manifest \
+		--report "$CORES_OUT/build-report.json" --cores-dir "$CORES_OUT/cores") ||
+		die "Cores-spruce's build report doesn't verify"
+	for c in $CORES; do
+		echo "$manifest" | grep -q "^$c	" || die "no core $c in $CORES_OUT's build report"
+		cp -f "$CORES_OUT/cores/${c}_libretro.so" "$platform_dir/cores/"
+		cp -f "$CORES_OUT/info/${c}_libretro.info" "$platform_dir/info/"
+	done
+	chmod 755 "$platform_dir/bin/retroarch" "$platform_dir/lib/"*/*.so* "$platform_dir/cores/"*.so
+	python3 "$RETROARCH_BUILDS_DIR/scripts/mlp1_shader_bundle.py" validate --output "$RA_OUT/shaders" > /dev/null
+	cp -Rf "$RA_OUT/shaders/." "$platform_dir/shaders/"
+	python3 "$RETROARCH_BUILDS_DIR/scripts/mlp1_asset_bundle.py" validate --output "$RA_OUT/assets" > /dev/null
+	cp -Rf "$RA_OUT/assets/." "$platform_dir/assets/"
+	# Stock's staging copies the assets into RetroArch's own folder under
+	# .umrk, which this leaves alone: RetroArch's default points at these
+	printf '\nassets_directory = "%s"\n' "$CARD/.system/leaf/platforms/$PLATFORM/assets" >> "$platform_dir/defaults/retroarch.cfg"
+	if [ -f "$PPSSPP_PACKAGE/manifest.json" ]; then
+		grep -q '"vulkan-wayland"' "$PPSSPP_PACKAGE/manifest.json" ||
+			die "$PPSSPP_PACKAGE is stock's PPSSPP: package it with MLP1_WAYLAND_WSI=ON (PPSSPP_PACKAGE)"
+		mkdir -p "$platform_dir/emulators"
+		cp -Rf "$PPSSPP_PACKAGE" "$platform_dir/emulators/ppsspp"
+	else
+		say "no PPSSPP package at $PPSSPP_PACKAGE: left out"
+	fi
+	python3 "$leaf/scripts/validate-input-roster-policy.py" "$platform_dir" > /dev/null ||
+		die "the payload breaks the input roster policy (scripts/validate-input-roster-policy.py)"
+	python3 "$leaf/scripts/validate-logsafe-wrappers.py" "$platform_dir" > /dev/null ||
+		die "the payload has a wrapper that isn't log-safe (scripts/validate-logsafe-wrappers.py)"
+fi
 for d in $PUBLIC_DIRS; do mkdir -p "$pkg/$d"; done
 [ ! -d "$JAWAKA_DIR/res/user_themes" ] || cp -Rf "$JAWAKA_DIR/res/user_themes/." "$pkg/Themes/"
+echo "$paks" | while read -r d; do
+	[ -n "$d" ] || continue
+	mkdir -p "$pkg/Apps/$PLATFORM"
+	cp -Rf "$d" "$pkg/Apps/$PLATFORM/"
+done
 cp -f "$leaf/xylem/leaf-xylem-session" "$launcher/leaf-xylem-session"
 chmod 755 "$launcher/leaf-xylem-session"
 {
@@ -176,6 +278,10 @@ chmod 755 "$launcher/leaf-xylem-session"
 	echo "leaf $(git -C "$leaf" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 	echo "jawaka $(git -C "$JAWAKA_DIR" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 	echo "catastrophe $(git -C "$CATASTROPHE_DIR" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+	if [ "$games" = 1 ]; then
+		echo "retroarch-builds $(git -C "$RETROARCH_BUILDS_DIR" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+		echo "cores: $(echo $CORES)"
+	fi
 } > "$launcher/README.txt"
 size=$(du -sk "$pkg" | cut -f1)
 files=$(find "$pkg" -type f | wc -l | tr -d ' ')
@@ -194,10 +300,20 @@ if [ "$hook" = yes ]; then
 else
 	ssh_ "[ ! -f $CARD/$rel/launcher/leaf-xylem-session ] || sh $CARD/$rel/launcher/leaf-xylem-session stop" || true
 fi
-# Replaced: the launcher and what this stages into the platform folder. The
-# rest of the card (saves, the library, user themes) stays as it is.
+# Replaced: the launcher, what this stages into the platform folder, and the
+# paks it stages. The rest of the card (saves, the library, user themes) stays
+# as it is, and so do cores, emulators and libraries this doesn't stage.
 stale="$rel/launcher"
-for f in "$platform_dir"/*; do stale="$stale $rel/${f##*/}"; done
+for f in "$platform_dir"/*; do
+	case ${f##*/} in
+	cores|info) ;; # replaced file by file
+	emulators|lib) for g in "$f"/*; do stale="$stale $rel/${f##*/}/${g##*/}"; done ;;
+	*) stale="$stale $rel/${f##*/}" ;;
+	esac
+done
+for f in "$pkg/Apps/$PLATFORM"/*.pak; do
+	[ ! -d "$f" ] || stale="$stale Apps/$PLATFORM/${f##*/}"
+done
 say "copying to $host:$CARD"
 t0=$(date +%s)
 # Owned by root, as everything on the card is (exFAT keeps no owners), and
@@ -205,6 +321,17 @@ t0=$(date +%s)
 COPYFILE_DISABLE=1 tar -C "$pkg" --uid 0 --gid 0 -cf - . |
 	ssh_ "cd $CARD && rm -rf $stale && tar -xof - && sync"
 say "copied in $(($(date +%s) - t0)) s"
+if [ "$games" = 1 ]; then
+	# What the image's loader can't resolve, with the GPU driver this boot runs
+	bad=$(ssh_ "cd $CARD/$rel && for f in bin/retroarch cores/*_libretro.so emulators/*/bin/PPSSPPSDL; do
+		[ -f \$f ] || continue
+		/lib/ld-linux-aarch64.so.1 --list ./\$f 2>&1 | grep 'not found' | sed \"s#^[[:space:]]*#\$f: #\"
+	done; true")
+	if [ -n "$bad" ]; then
+		say "these won't start on $host's image:"
+		echo "$bad" | sed 's/^/  /'
+	fi
+fi
 if [ "$hook" != yes ]; then
 	say "this image has no Leaf boot hook; start the session by hand:"
 	say "  setsid sh $CARD/$rel/launcher/leaf-xylem-session </dev/null >/dev/null 2>&1 &"

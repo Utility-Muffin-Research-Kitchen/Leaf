@@ -130,11 +130,31 @@ The SSH key comes from `LEAF_XYLEM_SSH_KEY` (or `GG_SSH_KEY`). The script:
   own themes) as it is;
 - lets the boot hook start Leaf again and waits for the launcher.
 
-The payload is the launcher only: the ten Jawaka binaries under their own
+By default the payload is the launcher: the ten Jawaka binaries under their own
 names, `res/`, the switcher's `device/mlp1` defaults without the boot
-animation, compiled translations, `platform.d`, the bundled themes in
-`Themes/`, and empty public folders. No emulators or cores yet. The assembled
-tree is in `build/stage/mlp1-xylem/package`; `--assemble-only` stops there.
+animation, `xylem/overlay` over them (the Leaf Gamepad's RetroArch autoconfig),
+compiled translations, `platform.d`, the bundled themes in `Themes/`, and empty
+public folders. The assembled tree is in `build/stage/mlp1-xylem/package`;
+`--assemble-only` stops there.
+
+`--games` adds what starting a game needs, in the same card layout as stock:
+
+```sh
+make xylem-stage XYLEM_STAGE_FLAGS='--games --cores "snes9x pcsx_rearmed"'
+```
+
+- RetroArch with its SDL and FFmpeg libraries, shaders and menu assets from
+  `retroarch-builds`, and cores with their info files from `Cores-spruce`:
+  the binaries stock ships, through the same checks (`--cores all` for every
+  core; the default is the two above);
+- PPSSPP from `PPSSPP-spruce`, packaged with `MLP1_WAYLAND_WSI=ON`
+  (`PPSSPP_PACKAGE` points at the package);
+- `--pak DIR` puts a built pak folder in `Apps/mlp1`, for example a content pak.
+
+It stops if a game runs on the unit, and after copying lists anything the
+image's loader can't resolve. Cores and emulators it doesn't stage stay on the
+card. Recording games isn't staged, since it encodes with Rockchip's MPP, which
+a mainline kernel doesn't have.
 
 ### What the session does
 
