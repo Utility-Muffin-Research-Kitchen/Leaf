@@ -216,6 +216,10 @@ fi
 find "$platform_dir/platform.d" -type f -exec chmod 755 {} +
 # What xylem needs on top of the stock defaults, or in place of them
 cp -Rf "$leaf/xylem/overlay/." "$platform_dir/"
+# RetroArch's menu assets: stock's staging copies them into RetroArch's own
+# folder under .umrk, which this leaves alone, so its default points at the
+# payload's
+printf '\nassets_directory = "%s"\n' "$CARD/.system/leaf/platforms/$PLATFORM/assets" >> "$platform_dir/defaults/retroarch.cfg"
 
 # ── Games ───────────────────────────────────────────────────────────────────
 # stage/mlp1.mk's own sources, checks and layout (its targets build for stock
@@ -248,9 +252,6 @@ if [ "$games" = 1 ]; then
 	cp -Rf "$RA_OUT/shaders/." "$platform_dir/shaders/"
 	python3 "$RETROARCH_BUILDS_DIR/scripts/mlp1_asset_bundle.py" validate --output "$RA_OUT/assets" > /dev/null
 	cp -Rf "$RA_OUT/assets/." "$platform_dir/assets/"
-	# Stock's staging copies the assets into RetroArch's own folder under
-	# .umrk, which this leaves alone: RetroArch's default points at these
-	printf '\nassets_directory = "%s"\n' "$CARD/.system/leaf/platforms/$PLATFORM/assets" >> "$platform_dir/defaults/retroarch.cfg"
 	if [ -f "$PPSSPP_PACKAGE/manifest.json" ]; then
 		grep -q '"vulkan-wayland"' "$PPSSPP_PACKAGE/manifest.json" ||
 			die "$PPSSPP_PACKAGE is stock's PPSSPP: package it with MLP1_WAYLAND_WSI=ON (PPSSPP_PACKAGE)"
