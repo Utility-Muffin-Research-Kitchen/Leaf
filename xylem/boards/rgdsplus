@@ -1,0 +1,7 @@
+# Anbernic RG DS Plus, as stage-xylem.sh and leaf-xylem-session need to know it.
+# The screen as Leaf draws on it (the top one of its two), the LED ring, and the
+# lab unit's address over the USB cable (Green Genes).
+SCREEN_WIDTH=1024
+SCREEN_HEIGHT=768
+LED_RING=0
+LAB_HOST=10.60.0.1

@@ -98,9 +98,10 @@ make stage DEVICE=mlp1 TOOLCHAIN_IMAGE="$toolchain_image"
 `make doctor` checks ADB and the device, so use it for staging rather than the
 device-free ZIP build.
 
-## xylem lab session (MLP1)
+## xylem lab session (MLP1, RG DS Plus)
 
-Leaf runs on xylem from the card, with Green Genes' MLP1 image as the lab.
+Leaf runs on xylem from the card, with Green Genes' images for the MLP1 and the
+Anbernic RG DS Plus as the lab.
 Once the payload is on the card's games partition, the unit boots straight
 into Leaf's launcher: the image's boot hook (`/etc/init.d/leaf`) starts Weston,
 then `xylem/leaf-xylem-session` from its fixed path on the card:
@@ -108,6 +109,11 @@ then `xylem/leaf-xylem-session` from its fixed path on the card:
 ```text
 /mnt/sdcard/.system/leaf/platforms/mlp1/launcher/leaf-xylem-session
 ```
+
+On the RG DS Plus the platform is `rgdsplus` in that path and everywhere else
+on the card (`.userdata/rgdsplus`, `.umrk/rgdsplus`, `Apps/rgdsplus`).
+`xylem/boards` has what differs between the boards: the screen, the LED ring and
+the lab unit's address.
 
 ### Staging the payload
 
@@ -120,9 +126,12 @@ make xylem-stage JAWAKA_DIR=../.worktrees/jawaka-xylem \
   CATASTROPHE_DIR=../.worktrees/catastrophe-xylem XYLEM_HOST=10.61.0.1
 ```
 
+For the RG DS Plus, add `XYLEM_PLATFORM=rgdsplus`. Its host defaults to
+`10.60.0.1`, as the MLP1's does to `10.61.0.1`.
+
 The SSH key comes from `LEAF_XYLEM_SSH_KEY` (or `GG_SSH_KEY`). The script:
 
-- checks that the unit has its games partition mounted and the libraries the
+- checks that the unit is the board you named, and has its games partition mounted and the libraries the
   launcher links (SDL2_ttf, SDL2_image, libcurl with OpenSSL 3, SQLite with
   FTS5), since the payload carries no `launcher/lib`;
 - stops Leaf on the unit, replaces the launcher and the platform files it
@@ -130,12 +139,15 @@ The SSH key comes from `LEAF_XYLEM_SSH_KEY` (or `GG_SSH_KEY`). The script:
   own themes) as it is;
 - lets the boot hook start Leaf again and waits for the launcher.
 
-By default the payload is the launcher: the ten Jawaka binaries under their own
+By default the payload is the launcher: the Jawaka binaries under their own
 names, `res/`, the switcher's `device/mlp1` defaults without the boot
 animation, `xylem/overlay` over them (the Leaf Gamepad's RetroArch autoconfig),
 compiled translations, `platform.d`, the bundled themes in `Themes/`, and empty
-public folders. The assembled tree is in `build/stage/mlp1-xylem/package`;
-`--assemble-only` stops there.
+public folders. The RG DS Plus gets the catalog and RetroArch's defaults out of
+`device/mlp1`, under its own platform id (`xylem/platform-defaults.py`), and
+none of the rest, which is stock LoongOS's. The assembled tree is in
+`build/stage/mlp1-xylem/package` (or `rgdsplus-xylem`); `--assemble-only` stops
+there.
 
 `--games` adds what starting a game needs, in the same card layout as stock:
 
@@ -149,7 +161,10 @@ make xylem-stage XYLEM_STAGE_FLAGS='--games --cores "snes9x pcsx_rearmed"'
   core; the default is the two above);
 - PPSSPP from `PPSSPP-spruce`, packaged with `MLP1_WAYLAND_WSI=ON`
   (`PPSSPP_PACKAGE` points at the package);
-- `--pak DIR` puts a built pak folder in `Apps/mlp1`, for example a content pak.
+- `--pak DIR` puts a built pak folder in the platform's `Apps` folder, for
+  example a content pak.
+
+The RG DS Plus runs the same binaries: both boards have Cortex-A55 cores.
 
 It stops if a game runs on the unit, and after copying lists anything the
 image's loader can't resolve. Cores and emulators it doesn't stage stay on the
@@ -185,14 +200,17 @@ On the unit, `/etc/init.d/leaf status` shows the session and `jawakad`,
 `/etc/init.d/leaf stop` stops Leaf until `/etc/init.d/leaf start`, and
 `/etc/init.d/leaf off` keeps it off across boots until
 `/etc/init.d/leaf on`. The session log is on the card in
-`.userdata/mlp1/logs/leaf-xylem-session.log`. Power steps go to
+`.userdata/mlp1/logs/leaf-xylem-session.log` (`rgdsplus` on that board). Power
+steps go to
 `/run/leaf-xylem/power.log` and the kernel log.
 
 ### Tests
 
 The handshake test needs Docker and the Jawaka sibling. It runs the session
 against a fake `jawakad` that writes the handoff with Jawaka's own
-`power_request.h`, with `sync`, `mount` and `busybox` stubbed:
+`power_request.h`, with `sync`, `mount` and `busybox` stubbed, and checks the
+session's environment on both boards. It also checks the defaults that the RG DS
+Plus gets:
 
 ```sh
 make xylem-session-test

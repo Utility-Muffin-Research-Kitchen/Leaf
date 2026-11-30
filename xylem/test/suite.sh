@@ -43,12 +43,13 @@ wait_for() {
 # A fixture: the lab layout, a fake mount table (root and a vfat /boot are
 # persistent), a fake uptime, and stubs that log to $fx/events. The barrier
 # runs under env -i, so the stubs carry the fixture path themselves.
+#   setup NAME [PLATFORM]
 setup() {
     current="$1"
     fx="$BASE/$1"
-    l="$fx/root/.system/leaf/platforms/mlp1/launcher"
+    l="$fx/root/.system/leaf/platforms/${2:-mlp1}/launcher"
     STATE="$fx/run/leaf-xylem"
-    LOGF="$fx/root/.userdata/mlp1/logs/leaf-xylem-session.log"
+    LOGF="$fx/root/.userdata/${2:-mlp1}/logs/leaf-xylem-session.log"
     mkdir -p "$fx/run" "$fx/tmp" "$fx/stub" "$l/bin" "$l/lib" "$l/res/themes" "$l/res/assets"
     : >"$l/res/font.ttf"
     cp "$FAKE" "$l/bin/jawakad"
@@ -322,6 +323,49 @@ check "the card root is the one the session sits on" has "$fx/env.1" "^SDCARD_PA
 check "the platform is the one in its path" has "$fx/env.1" '^PLATFORM=mlp1$'
 check "jawakad is the payload's" has "$LOGF" "starting jawakad: $l/bin/jawakad"
 check "no ready file unless the OS names one" lacks "$fx/env.1" '^LEAF_XYLEM_READY_FILE='
+check "the MLP1's screen, without a board file" has "$fx/env.1" '^CAT_WINDOW_WIDTH=960$'
+check "both ways" has "$fx/env.1" '^CAT_WINDOW_HEIGHT=720$'
+
+# The same from each board's own path, with its board file beside it
+for p in mlp1 rgdsplus; do
+    setup "own-path-$p" "$p"
+    echo exit-to-stock >"$fx/plan"
+    cp "$SESSION" "$l/leaf-xylem-session"
+    cp "${SESSION%/*}/boards/$p" "$l/board"
+    env FIXTURE="$fx" TMPDIR="$fx/tmp" LEAF_XYLEM_RUN_DIR="$fx/run" \
+        LEAF_XYLEM_KMSG="$fx/kmsg" LEAF_XYLEM_UPTIME="$fx/uptime" \
+        LEAF_XYLEM_MOUNTINFO="$fx/mountinfo" LEAF_XYLEM_POWER_STOP="" \
+        LEAF_XYLEM_POWER_PATH="$fx/stub:/usr/sbin:/usr/bin:/sbin:/bin" \
+        LEAF_XYLEM_COMPOSITOR_WAIT_S=0 LEAF_XYLEM_RESTART_DELAY_S=0 \
+        timeout 60 /bin/sh "$l/leaf-xylem-session" start
+    rc=$?
+    case $p in
+    mlp1) want="960 720" ;;
+    rgdsplus) want="1024 768" ;;
+    esac
+    check "the session ends cleanly" [ "$rc" -eq 0 ]
+    check "the platform is $p" has "$fx/env.1" "^PLATFORM=$p\$"
+    check "its payload" has "$fx/env.1" "^UMRK_PLATFORM_PATH=$fx/root/.system/leaf/platforms/$p\$"
+    check "its control state" has "$fx/env.1" "^UMRK_INTERNAL_DATA_PATH=$fx/root/.umrk/$p\$"
+    check "its user data, on both cards" has "$fx/env.1" "^USERDATA_PATHS=$fx/root/.userdata/$p:/roms/.userdata/$p\$"
+    check "its RetroArch" has "$fx/env.1" "^UMRK_RETROARCH_BIN=$fx/root/.system/leaf/platforms/$p/bin/retroarch\$"
+    check "its screen" same "$(sed -n 's/^CAT_WINDOW_\(WIDTH\|HEIGHT\)=//p' "$fx/env.1" | sort -r | tr '\n' ' ')" \
+        "$(echo "$want" | tr ' ' '\n' | sort -r | tr '\n' ' ')"
+    check "nothing of another board's in its environment" \
+        same "$(sed -n "s/^\(.*=.*platforms\/\)/\1/p" "$fx/env.1" | grep -vc "platforms/$p")" 0
+done
+setup board-override rgdsplus
+echo exit-to-stock >"$fx/plan"
+cp "$SESSION" "$l/leaf-xylem-session"
+cp "${SESSION%/*}/boards/rgdsplus" "$l/board"
+env FIXTURE="$fx" TMPDIR="$fx/tmp" LEAF_XYLEM_RUN_DIR="$fx/run" \
+    LEAF_XYLEM_KMSG="$fx/kmsg" LEAF_XYLEM_UPTIME="$fx/uptime" \
+    LEAF_XYLEM_MOUNTINFO="$fx/mountinfo" LEAF_XYLEM_POWER_STOP="" \
+    LEAF_XYLEM_POWER_PATH="$fx/stub:/usr/sbin:/usr/bin:/sbin:/bin" \
+    LEAF_XYLEM_COMPOSITOR_WAIT_S=0 LEAF_XYLEM_RESTART_DELAY_S=0 \
+    CAT_WINDOW_WIDTH=800 timeout 60 /bin/sh "$l/leaf-xylem-session" start
+check "an explicit size wins over the board's" has "$fx/env.1" '^CAT_WINDOW_WIDTH=800$'
+check "and the rest is the board's" has "$fx/env.1" '^CAT_WINDOW_HEIGHT=768$'
 
 setup own-path-ready
 echo exit-to-stock >"$fx/plan"

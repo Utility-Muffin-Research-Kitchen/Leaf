@@ -3,31 +3,41 @@
 # it to the card of a unit over SSH, where the OS starts it. With --games, also
 # what starting a game needs: RetroArch, cores, and a standalone emulator.
 #
-#   xylem/stage-xylem.sh [--games] [--cores "LIST"|all] [--pak DIR]...
+#   xylem/stage-xylem.sh [--platform mlp1|rgdsplus] [--games]
+#                        [--cores "LIST"|all] [--pak DIR]...
 #                        [--no-build] [--no-wait] [--assemble-only] [HOST]
 #
-# HOST defaults to 10.61.0.1, Green Genes' MLP1 over the USB cable. The SSH
-# key is LEAF_XYLEM_SSH_KEY, else GG_SSH_KEY, else ssh's own choice; there is
+# The platform is the board: mlp1 (the default), or rgdsplus for the RG DS Plus;
+# xylem/boards has what differs. HOST defaults to Green Genes' unit of that board
+# over the USB cable (10.61.0.1 for the MLP1, 10.60.0.1 for the RG DS Plus). The
+# SSH key is LEAF_XYLEM_SSH_KEY, else GG_SSH_KEY, else ssh's own choice; there is
 # no host-key pinning (xylem makes a new host key every boot, and the link is
 # the cable).
 #
 # The payload, in Leaf's card layout under the card's games partition
-# (/mnt/sdcard); no games:
+# (/mnt/sdcard); no games. PLATFORM is the board's id:
 #
-#   .system/leaf/platforms/mlp1/launcher/leaf-xylem-session   the entry point
-#   .system/leaf/platforms/mlp1/launcher/bin/     jawakad and the other nine
-#   .system/leaf/platforms/mlp1/launcher/res/     themes, icons, sounds, certs,
-#                                                 fonts, Catastrophe's assets
-#   .system/leaf/platforms/mlp1/                  the switcher's device/mlp1
+#   .system/leaf/platforms/PLATFORM/launcher/leaf-xylem-session  the entry point
+#   .system/leaf/platforms/PLATFORM/launcher/board   its board file
+#   .system/leaf/platforms/PLATFORM/launcher/bin/    jawakad and the others
+#   .system/leaf/platforms/PLATFORM/launcher/res/    themes, icons, sounds,
+#                                                 certs, fonts, Catastrophe's
+#                                                 assets
+#   .system/leaf/platforms/PLATFORM/              the switcher's device/mlp1
 #                                                 defaults (no boot animation),
 #                                                 compiled i18n, platform.d,
 #                                                 then xylem/overlay over them
 #                                                 (the Leaf Gamepad's RetroArch
-#                                                 autoconfig)
+#                                                 autoconfig). Another board
+#                                                 than the MLP1 gets the catalog
+#                                                 and RetroArch's defaults only,
+#                                                 under its own id
+#                                                 (platform-defaults.py): the
+#                                                 rest is stock LoongOS's
 #   Themes/                                       the bundled user themes
 #   Roms/ Images/ ... (empty)                     the public folders
 #
-# and with --games, under .system/leaf/platforms/mlp1/:
+# and with --games, under .system/leaf/platforms/PLATFORM/:
 #
 #   bin/retroarch, lib/retroarch, lib/ffmpeg      retroarch-builds' MLP1 output,
 #                                                 the binaries stock ships, with
@@ -40,16 +50,17 @@
 #   emulators/ppsspp                              PPSSPP-spruce's package built
 #                                                 with MLP1_WAYLAND_WSI=ON
 #
-# plus each --pak DIR (a built .pak folder) at Apps/mlp1/. A game's recording
+# plus each --pak DIR (a built .pak folder) at Apps/PLATFORM/. A game's recording
 # isn't staged: it encodes with Rockchip's MPP, which mainline doesn't have.
-# The binaries in --games are built with the MLP1 (stock) toolchain, and the
-# script checks on the unit that the image's loader resolves each of them.
+# The binaries in --games are built with the MLP1 (stock) toolchain, whose
+# Cortex-A55 code every board here runs, and the script checks on the unit that
+# the image's loader resolves each of them.
 #
 # No launcher/lib: the image has the libraries (SDL2_ttf, SDL2_image,
 # libcurl over OpenSSL 3, SQLite with FTS5). The script checks the unit for
 # them first and stops if one is missing.
 #
-# On the unit it stops if a game runs, then stops Leaf (/etc/init.d/leaf stop,
+# On the unit it stops if it's another board or a game runs, then stops Leaf (/etc/init.d/leaf stop,
 # Green Genes' boot hook), replaces the launcher and the platform files it
 # stages (never .userdata, .umrk, games or anything else on the card; cores and
 # emulators it doesn't stage stay), then lets the hook start it again and
@@ -60,7 +71,7 @@
 # LAUNCHER_SWITCHER_DIR; by default next to this repo, or under
 # LEAF_WORKSPACE_DIR), Jawaka and Catastrophe on their xylem branches, in
 # the MLP1 toolchain image (TOOLCHAIN_IMAGE). The payload is assembled in
-# build/stage/mlp1-xylem/package.
+# build/stage/PLATFORM-xylem/package.
 set -eu
 
 build=1
@@ -69,8 +80,10 @@ send=1
 games=0
 paks=
 host=
+PLATFORM=mlp1
 while [ $# -gt 0 ]; do
 	case $1 in
+	--platform) PLATFORM=${2:?--platform needs a board}; shift ;;
 	--games) games=1 ;;
 	--cores) games=1; CORES=${2:?--cores needs a list}; shift ;;
 	--pak) [ -f "${2:-}/pak.json" ] || { echo "stage-xylem: no pak.json in ${2:-}" >&2; exit 2; }
@@ -85,25 +98,33 @@ while [ $# -gt 0 ]; do
 	esac
 	shift
 done
-host=${host:-${LEAF_XYLEM_HOST:-10.61.0.1}}
-
 leaf=$(cd "$(dirname "$0")/.." && pwd)
+board=$leaf/xylem/boards/$PLATFORM
+case $PLATFORM in
+""|*[!a-z0-9]*) board= ;;
+esac
+[ -f "$board" ] || { echo "stage-xylem: no board $PLATFORM (xylem/boards has $(ls "$leaf/xylem/boards" | tr '\n' ' '))" >&2; exit 2; }
+# shellcheck disable=SC1090
+. "$board"
+host=${host:-${LEAF_XYLEM_HOST:-$LAB_HOST}}
+
 workspace=${LEAF_WORKSPACE_DIR:-$(cd "$leaf/.." && pwd)}
 JAWAKA_DIR=${JAWAKA_DIR:-$workspace/Jawaka}
 CATASTROPHE_DIR=${CATASTROPHE_DIR:-$workspace/Catastrophe}
 LAUNCHER_SWITCHER_DIR=${LAUNCHER_SWITCHER_DIR:-$workspace/miniloong-launcher-switcher}
 TOOLCHAIN_IMAGE=${TOOLCHAIN_IMAGE:-ghcr.io/utility-muffin-research-kitchen/mlp1-toolchain:local}
-PLATFORM=mlp1
 CARD=/mnt/sdcard
 # A Jawaka build with OS=xylem goes to its own folder
-JAWAKA_BUILD_DIR=${JAWAKA_XYLEM_BUILD_DIR:-$JAWAKA_DIR/build/mlp1-xylem}
-OVERLAY=$LAUNCHER_SWITCHER_DIR/device/$PLATFORM
+JAWAKA_BUILD_DIR=${JAWAKA_XYLEM_BUILD_DIR:-$JAWAKA_DIR/build/$PLATFORM-xylem}
+# Every board's defaults come from the MLP1's
+OVERLAY=$LAUNCHER_SWITCHER_DIR/device/mlp1
 
-out=$leaf/build/stage/mlp1-xylem
+out=$leaf/build/stage/$PLATFORM-xylem
 pkg=$out/package
 platform_dir=$pkg/.system/leaf/platforms/$PLATFORM
 launcher=$platform_dir/launcher
-BINS="jawakad jawaka-launcher jawaka-menu jawaka-osd jawaka-platformctl jawaka-inhibitctl jawaka-retroarchctl jawaka-retroarch-runner jawaka-update-runner jawaka-ledd"
+BINS="jawakad jawaka-launcher jawaka-menu jawaka-osd jawaka-platformctl jawaka-inhibitctl jawaka-retroarchctl jawaka-retroarch-runner jawaka-update-runner"
+[ "$LED_RING" = 0 ] || BINS="$BINS jawaka-ledd"
 PUBLIC_DIRS="Roms Images Videos Apps BIOS Saves States Cheats Themes"
 # --games
 RETROARCH_BUILDS_DIR=${RETROARCH_BUILDS_DIR:-$workspace/retroarch-builds}
@@ -128,6 +149,7 @@ for d in "$JAWAKA_DIR" "$CATASTROPHE_DIR" "$OVERLAY"; do
 	[ -d "$d" ] || die "no checkout at $d (set JAWAKA_DIR, CATASTROPHE_DIR, LAUNCHER_SWITCHER_DIR)"
 done
 grep -q 'JW_OS_XYLEM' "$JAWAKA_DIR/Makefile" || die "$JAWAKA_DIR has no OS=xylem build: use Jawaka's xylem branch"
+[ -f "$JAWAKA_DIR/ports/$PLATFORM/Makefile" ] || die "$JAWAKA_DIR doesn't build for $PLATFORM: use Jawaka's xylem branch"
 
 ssh_() {
 	key=${LEAF_XYLEM_SSH_KEY:-${GG_SSH_KEY:-}}
@@ -146,6 +168,8 @@ if [ "$send" = 1 ]; then
 	say "checking $host"
 	missing=$(ssh_ "mountpoint -q $CARD || echo card; for l in $LIBS; do [ -e /usr/lib/\$l ] || [ -e /lib/\$l ] || echo \$l; done; grep -q fts5 /usr/lib/libsqlite3.so.0 2>/dev/null || echo fts5") ||
 		die "can't reach $host over SSH"
+	unit=$(ssh_ 'GG_BOARD=; [ ! -f /etc/gg/board ] || . /etc/gg/board; echo "$GG_BOARD"')
+	[ -z "$unit" ] || [ "$unit" = "$PLATFORM" ] || die "$host is a $unit, not a $PLATFORM: see --platform"
 	case $missing in
 	"") ;;
 	card*) die "$host has nothing mounted at $CARD (xylem's games partition)" ;;
@@ -158,8 +182,8 @@ fi
 
 # ── Build ───────────────────────────────────────────────────────────────────
 if [ "$build" = 1 ]; then
-	say "building Jawaka (OS=xylem) in $JAWAKA_DIR"
-	make -C "$JAWAKA_DIR" mlp1 OS=xylem \
+	say "building Jawaka ($PLATFORM, OS=xylem) in $JAWAKA_DIR"
+	make -C "$JAWAKA_DIR" "$PLATFORM" OS=xylem \
 		WORKSPACE_ROOT="$workspace" \
 		CATASTROPHE_DIR="$CATASTROPHE_DIR" \
 		MLP1_TOOLCHAIN_IMAGE="$TOOLCHAIN_IMAGE"
@@ -192,12 +216,22 @@ cp -Rf "$CATASTROPHE_DIR/res/fonts" "$launcher/res/"
 cp -f "$CATASTROPHE_DIR/res/font.ttf" "$launcher/res/font.ttf"
 cp -Rf "$CATASTROPHE_DIR/res/assets" "$launcher/res/assets"
 # The platform's defaults, as stock's payload has them, without the boot
-# animation, which nothing on xylem plays
+# animation, which nothing on xylem plays; on another board, the catalog and
+# RetroArch's alone
 (cd "$OVERLAY" && find . -path ./boot-animation -prune -o -type f -print) | while read -r f; do
+	case $PLATFORM:$f in
+	mlp1:*|*:./defaults/*|*:./manifest.json) ;;
+	*) continue ;;
+	esac
 	mkdir -p "$platform_dir/$(dirname "$f")"
 	cp -f "$OVERLAY/$f" "$platform_dir/$f"
 done
 rm -f "$platform_dir/platform.d/02-boot-animation.sh"
+if [ "$PLATFORM" != mlp1 ]; then
+	rm -f "$platform_dir/defaults/"pulse-*
+	python3 "$leaf/xylem/platform-defaults.py" "$PLATFORM" "$platform_dir" ||
+		die "could not make the MLP1's defaults $PLATFORM's"
+fi
 [ -f "$platform_dir/defaults/systems.json" ] && [ -f "$platform_dir/defaults/cores.json" ] ||
 	die "missing $OVERLAY/defaults/systems.json or cores.json"
 # Compiled UI translations, as stage/mlp1.mk does: a table with no reviewed
@@ -273,6 +307,7 @@ echo "$paks" | while read -r d; do
 	cp -Rf "$d" "$pkg/Apps/$PLATFORM/"
 done
 cp -f "$leaf/xylem/leaf-xylem-session" "$launcher/leaf-xylem-session"
+cp -f "$board" "$launcher/board"
 chmod 755 "$launcher/leaf-xylem-session"
 {
 	echo "Leaf's launcher for xylem ($PLATFORM), staged $(date -u +%Y-%m-%dT%H:%MZ)"
