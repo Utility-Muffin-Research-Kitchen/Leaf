@@ -176,6 +176,11 @@ leaf_env() {
     # stock's Weston by its init script, and the display's one DRM master on
     # mainline is the compositor.
     export JAWAKA_DIRECT_DRM="${JAWAKA_DIRECT_DRM:-0}"
+    # And the standalone emulators' launch scripts are told so: they draw
+    # through SDL's Wayland driver, upright, and let Weston turn the picture
+    # for the panel (umrk-workspace plans/xylem/standalone-emulators.md).
+    # Stock never sets it.
+    export LEAF_DISPLAY_SERVER="${LEAF_DISPLAY_SERVER:-wayland}"
     # The board's screen; a payload without the board file is the MLP1's.
     SCREEN_WIDTH=960
     SCREEN_HEIGHT=720
