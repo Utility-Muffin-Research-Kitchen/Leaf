@@ -411,6 +411,7 @@ for p in mlp1 rgdsplus; do
     check "env.sh publishes PATH-2 ($p)" has "$fx/env.sh.out" '^UMRK_ENV_VERSION=2$'
     check "the second slot is xylem's ($p)" has "$fx/env.sh.out" "^SDCARD_PATHS=$fx/root:/roms\$"
     check "the board's screen ($p)" has "$fx/env.sh.out" "^CAT_WINDOW_WIDTH=$(. "$l/board"; echo "$SCREEN_WIDTH")\$"
+    check "Wayland for the standalone emulators ($p)" has "$fx/env.sh.out" '^LEAF_DISPLAY_SERVER=wayland$'
     # Sourced bare, as by hand: the card at /mnt/sdcard, the staged board's id
     env -i PATH="$PATH" /bin/sh -c '. "$1" && env' sh "$l/env.sh" | sort >"$fx/env.bare"
     check "bare, the platform is the staged board ($p)" has "$fx/env.bare" "^PLATFORM=$p\$"

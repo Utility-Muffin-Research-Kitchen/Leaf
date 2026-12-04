@@ -11,7 +11,8 @@
 # - every board has two card slots, the games partition at /mnt/sdcard and the
 #   second slot at /roms (where xylem mounts it), not stock's /media/sdcard1;
 # - the runtime directory is the session's for every board;
-# - the display is Weston's (Wayland), never the direct-DRM handoff;
+# - the display is Weston's (Wayland), never the direct-DRM handoff, and says
+#   so (LEAF_DISPLAY_SERVER) to the standalone emulators' launch scripts;
 # - the window is the board's screen (launcher/board).
 # Existing environment values win; this only fills missing variables.
 # stage-xylem.sh writes the board's id in place of @PLATFORM@.
@@ -158,6 +159,9 @@ umrk_env_default XDG_RUNTIME_DIR "/run/gg/xdg"
 umrk_env_default WAYLAND_DISPLAY "wayland-1"
 umrk_env_default SDL_VIDEODRIVER "wayland"
 umrk_env_default JAWAKA_DIRECT_DRM "0"
+# The standalone emulators' launch scripts take SDL's Wayland driver, unrotated,
+# when they see it (umrk-workspace plans/xylem/standalone-emulators.md).
+umrk_env_default LEAF_DISPLAY_SERVER "wayland"
 # The board's screen; without the board file, the MLP1's.
 # Read in a subshell, so its other facts stay out of the caller's shell.
 _umrk_wh=$(
