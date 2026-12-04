@@ -19,6 +19,10 @@
 #
 #   .system/leaf/platforms/PLATFORM/launcher/leaf-xylem-session  the entry point
 #   .system/leaf/platforms/PLATFORM/launcher/board   its board file
+#   .system/leaf/platforms/PLATFORM/launcher/env.sh  the runtime path contract
+#                                                 paks and hooks source
+#                                                 (xylem/env.sh, the session's
+#                                                 values, with the board's id)
 #   .system/leaf/platforms/PLATFORM/launcher/bin/    jawakad and the others
 #   .system/leaf/platforms/PLATFORM/launcher/res/    themes, icons, sounds,
 #                                                 certs, fonts, Catastrophe's
@@ -308,7 +312,9 @@ echo "$paks" | while read -r d; do
 done
 cp -f "$leaf/xylem/leaf-xylem-session" "$launcher/leaf-xylem-session"
 cp -f "$board" "$launcher/board"
+sed "s/@PLATFORM@/$PLATFORM/" "$leaf/xylem/env.sh" > "$launcher/env.sh"
 chmod 755 "$launcher/leaf-xylem-session"
+chmod 644 "$launcher/env.sh"
 {
 	echo "Leaf's launcher for xylem ($PLATFORM), staged $(date -u +%Y-%m-%dT%H:%MZ)"
 	echo "leaf $(git -C "$leaf" rev-parse --short HEAD 2>/dev/null || echo unknown)"

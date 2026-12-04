@@ -379,6 +379,47 @@ env FIXTURE="$fx" TMPDIR="$fx/tmp" LEAF_XYLEM_RUN_DIR="$fx/run" \
     timeout 60 /bin/sh "$l/leaf-xylem-session" start
 check "the OS's ready file is passed on to jawakad" has "$fx/env.1" "^LEAF_XYLEM_READY_FILE=$fx/run/ready\$"
 
+# ── launcher/env.sh agrees with the session ────────────────────────────────
+# What paks source (xylem/env.sh, as stage-xylem.sh stages it), given only
+# what a pak needs to find it, sets every variable it shares with jawakad's
+# environment to the session's value.
+for p in mlp1 rgdsplus; do
+    setup "env-$p" "$p"
+    echo exit-to-stock >"$fx/plan"
+    cp "$SESSION" "$l/leaf-xylem-session"
+    cp "${SESSION%/*}/boards/$p" "$l/board"
+    sed "s/@PLATFORM@/$p/" "${SESSION%/*}/env.sh" >"$l/env.sh"
+    env FIXTURE="$fx" TMPDIR="$fx/tmp" LEAF_XYLEM_RUN_DIR="$fx/run" \
+        LEAF_XYLEM_KMSG="$fx/kmsg" LEAF_XYLEM_UPTIME="$fx/uptime" \
+        LEAF_XYLEM_MOUNTINFO="$fx/mountinfo" LEAF_XYLEM_POWER_STOP="" \
+        LEAF_XYLEM_POWER_PATH="$fx/stub:/usr/sbin:/usr/bin:/sbin:/bin" \
+        LEAF_XYLEM_COMPOSITOR_WAIT_S=0 LEAF_XYLEM_RESTART_DELAY_S=0 \
+        timeout 60 /bin/sh "$l/leaf-xylem-session" start
+    env -i PATH="$PATH" TMPDIR="$fx/tmp" SDCARD_PATH="$fx/root" PLATFORM="$p" \
+        /bin/sh -c '. "$1" && env' sh "$l/env.sh" | sort >"$fx/env.sh.out"
+    awk -v out="$fx/env-compare" '
+        { k = $0; sub(/=.*/, "", k); v = substr($0, length(k) + 2) }
+        k ~ /^(PATH|PWD|OLDPWD|SHLVL|_|TMPDIR)$/ { next }
+        NR == FNR { s[k] = v; next }
+        k in s { n++; if (s[k] != v) print "mismatch " k "=" v " (session " s[k] ")" > out }
+        END { print "shared " n + 0 > out }
+    ' "$fx/env.1" "$fx/env.sh.out"
+    check "env.sh and the session agree ($p)" lacks "$fx/env-compare" '^mismatch'
+    grep '^mismatch' "$fx/env-compare" | sed 's/^/  /'
+    shared=$(sed -n 's/^shared //p' "$fx/env-compare")
+    check "on the paths, slots, display and window ($p: $shared shared)" [ "${shared:-0}" -ge 50 ]
+    check "env.sh publishes PATH-2 ($p)" has "$fx/env.sh.out" '^UMRK_ENV_VERSION=2$'
+    check "the second slot is xylem's ($p)" has "$fx/env.sh.out" "^SDCARD_PATHS=$fx/root:/roms\$"
+    check "the board's screen ($p)" has "$fx/env.sh.out" "^CAT_WINDOW_WIDTH=$(. "$l/board"; echo "$SCREEN_WIDTH")\$"
+    # Sourced bare, as by hand: the card at /mnt/sdcard, the staged board's id
+    env -i PATH="$PATH" /bin/sh -c '. "$1" && env' sh "$l/env.sh" | sort >"$fx/env.bare"
+    check "bare, the platform is the staged board ($p)" has "$fx/env.bare" "^PLATFORM=$p\$"
+    check "bare, the card is /mnt/sdcard ($p)" has "$fx/env.bare" '^SDCARD_PATH=/mnt/sdcard$'
+    check "bare, the daemon socket is the session's ($p)" has "$fx/env.bare" '^UMRK_DAEMON_SOCKET=/tmp/jawaka-runtime/jawakad.sock$'
+    check "an explicit value wins ($p)" same \
+        "$(env -i PATH="$PATH" ROMS_PATH=/x /bin/sh -c '. "$1" && echo "$ROMS_PATH"' sh "$l/env.sh")" /x
+done
+
 # Anywhere else, the card is xylem's games partition
 setup elsewhere
 check "elsewhere, the card is /mnt/sdcard" \
