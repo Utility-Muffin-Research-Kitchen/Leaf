@@ -166,6 +166,13 @@ make xylem-stage XYLEM_STAGE_FLAGS='--games --cores "snes9x pcsx_rearmed"'
   (`PPSSPP_PACKAGE` points at the package);
 - `--pak DIR` puts a built pak folder in the platform's `Apps` folder, for
   example a content pak.
+- `--bundled` adds the paks a Leaf release bundles: Central Scrutinizer,
+  Thing-File, Fugazi and Joe's Calibrage (ssh-server waits for the OS's own
+  Dropbear). It takes each one from its repo's build (`build/mlp1/package`,
+  under `XYLEM_PAKS_WORKSPACE`, by default the workspace) and builds none of
+  them. Build the Catastrophe paks against Catastrophe's `xylem` branch: it
+  keeps the Leaf Gamepad on its raw button map, without which A and B come out
+  swapped, and the script refuses a pak built without it.
 
 The RG DS Plus runs the same binaries: both boards have Cortex-A55 cores.
 

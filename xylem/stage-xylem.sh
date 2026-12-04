@@ -3,7 +3,7 @@
 # it to the card of a unit over SSH, where the OS starts it. With --games, also
 # what starting a game needs: RetroArch, cores, and a standalone emulator.
 #
-#   xylem/stage-xylem.sh [--platform mlp1|rgdsplus] [--games]
+#   xylem/stage-xylem.sh [--platform mlp1|rgdsplus] [--games] [--bundled]
 #                        [--cores "LIST"|all] [--pak DIR]...
 #                        [--no-build] [--no-wait] [--assemble-only] [HOST]
 #
@@ -54,7 +54,15 @@
 #   emulators/ppsspp                              PPSSPP-spruce's package built
 #                                                 with MLP1_WAYLAND_WSI=ON
 #
-# plus each --pak DIR (a built .pak folder) at Apps/PLATFORM/. A game's recording
+# plus each --pak DIR (a built .pak folder) at Apps/PLATFORM/. --bundled adds
+# the paks a Leaf release bundles (stock's STAGE_APPS but ssh-server, which
+# waits for the OS's own Dropbear): Central Scrutinizer, Thing-File, Fugazi and
+# Joe's Calibrage, from their builds where scripts/app-package-policy.sh says
+# (each repo's build/mlp1/package, under XYLEM_PAKS_WORKSPACE, by default the
+# workspace). It builds none of them. The Catastrophe paks must be built against
+# Catastrophe's xylem branch, whose raw button map for the Leaf Gamepad they
+# need (without it SDL maps the pad by position, A and B swapped); the script
+# refuses one built without it. A game's recording
 # isn't staged: it encodes with Rockchip's MPP, which mainline doesn't have.
 # The binaries in --games are built with the MLP1 (stock) toolchain, whose
 # Cortex-A55 code every board here runs, and the script checks on the unit that
@@ -82,6 +90,7 @@ build=1
 wait=1
 send=1
 games=0
+bundled=0
 paks=
 host=
 PLATFORM=mlp1
@@ -89,6 +98,7 @@ while [ $# -gt 0 ]; do
 	case $1 in
 	--platform) PLATFORM=${2:?--platform needs a board}; shift ;;
 	--games) games=1 ;;
+	--bundled) bundled=1 ;;
 	--cores) games=1; CORES=${2:?--cores needs a list}; shift ;;
 	--pak) [ -f "${2:-}/pak.json" ] || { echo "stage-xylem: no pak.json in ${2:-}" >&2; exit 2; }
 		paks="$paks$(cd "$2" && pwd)
@@ -138,6 +148,10 @@ PPSSPP_PACKAGE=${PPSSPP_PACKAGE:-$PPSSPP_SPRUCE_DIR/output/mlp1/ppsspp}
 RA_OUT=$RETROARCH_BUILDS_DIR/output/mlp1
 CORES_OUT=$CORES_SPRUCE_DIR/output/mlp1
 CORES=${CORES:-snes9x pcsx_rearmed}
+# --bundled: the repos, and those of them drawn with Catastrophe
+PAKS_WORKSPACE=${XYLEM_PAKS_WORKSPACE:-$workspace}
+BUNDLED_APPS="CentralScrutinizer Thing-File Fugazi joes-calibrage"
+BUNDLED_CATASTROPHE_APPS="CentralScrutinizer Fugazi joes-calibrage"
 # What the image must have instead of launcher/lib
 LIBS="libSDL2-2.0.so.0 libSDL2_ttf-2.0.so.0 libSDL2_image-2.0.so.0 libcurl.so.4 libssl.so.3 libcrypto.so.3 libsqlite3.so.0 libwayland-client.so.0"
 
@@ -182,6 +196,25 @@ if [ "$send" = 1 ]; then
 	# Never under someone's game: Leaf's stop would end it
 	running=$(ssh_ "pidof retroarch PPSSPPSDL flycast drastic mupen64plus yabasanshiro 2> /dev/null; true")
 	[ -z "$running" ] || die "a game runs on $host (pid $running): quit it first"
+fi
+
+# ── Bundled paks ────────────────────────────────────────────────────────────
+if [ "$bundled" = 1 ]; then
+	for app in $BUNDLED_APPS; do
+		dir=$(bash -c '. "$1" && leaf_app_policy "$2" "$3" mlp1 && printf "%s\n" "$package_dir"' \
+			sh "$leaf/scripts/app-package-policy.sh" "$app" "$PAKS_WORKSPACE") ||
+			die "no package policy for $app"
+		[ -f "$dir/pak.json" ] ||
+			die "no build of $app at $dir (make -C $PAKS_WORKSPACE/$app package-platform PLATFORM=mlp1, against Catastrophe xylem)"
+		case " $BUNDLED_CATASTROPHE_APPS " in
+		*" $app "*)
+			grep -q -a 'Leaf Gamepad' "$dir"/bin/* 2> /dev/null ||
+				die "$app at $dir was built without the Leaf Gamepad's raw map: build it against Catastrophe's xylem branch"
+			;;
+		esac
+		paks="$paks$dir
+"
+	done
 fi
 
 # ── Build ───────────────────────────────────────────────────────────────────
