@@ -353,8 +353,10 @@ for f in "$platform_dir"/*; do
 	*) stale="$stale $rel/${f##*/}" ;;
 	esac
 done
+# A pak's folder name can hold spaces and quotes (Joe's Calibrage.pak), and
+# the list goes through the unit's shell, so each one is quoted for it
 for f in "$pkg/Apps/$PLATFORM"/*.pak; do
-	[ ! -d "$f" ] || stale="$stale Apps/$PLATFORM/${f##*/}"
+	[ ! -d "$f" ] || stale="$stale '$(printf '%s' "Apps/$PLATFORM/${f##*/}" | sed "s/'/'\\\\''/g")'"
 done
 say "copying to $host:$CARD"
 t0=$(date +%s)
