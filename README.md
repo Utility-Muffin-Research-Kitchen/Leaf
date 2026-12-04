@@ -171,6 +171,27 @@ image's loader can't resolve. Cores and emulators it doesn't stage stay on the
 card. Recording games isn't staged, since it encodes with Rockchip's MPP, which
 a mainline kernel doesn't have.
 
+### A zip for testers
+
+`make xylem-zip` puts the same tree, with `--games --cores all`
+(`XYLEM_ZIP_FLAGS`), in one zip for a unit without SSH:
+`build/release/xylem/Leaf-VERSION-xylem-mlp1.zip`, with `SHA256SUMS`. Copied
+to the card's LEAF drive, it installs at the unit's next start (Green Genes'
+`/usr/sbin/leaf-install`), and a newer zip updates it. `LEAF_RELEASE_VERSION`
+names it (by default the date and commit, as stock's dev zips), and
+`TOOLCHAIN_IMAGE` must be an image ID:
+
+```sh
+make xylem-zip LEAF_RELEASE_VERSION=0.15.0-xylem.1 \
+  TOOLCHAIN_IMAGE=sha256:66aac16fb8b07e663c9b4d66970f272df195a6eba98dfad8286eabbaa617faf9 \
+  JAWAKA_DIR=../.worktrees/jawaka-xylem CATASTROPHE_DIR=../.worktrees/catastrophe-xylem
+```
+
+`xylem/make-xylem-zip.sh` adds `launcher/xylem-release` (its version, build
+time and board, which the installer reads) and refuses a zip the OS's BusyBox
+`unzip` can't read (zip64: 65,535 entries or 4 GiB), and what stock's release
+zips refuse: user data roots, Nintendo DS BIOS files, Python bytecode, links.
+
 ### What the session does
 
 `xylem/leaf-xylem-session` is a small BusyBox `sh` port of the parts of the
