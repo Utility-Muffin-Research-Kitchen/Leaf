@@ -22,7 +22,7 @@ LARGE_LIBRARY_FIXTURE_ENV = \
 	REMOTE_SDCARD_PATH="$(REMOTE_SDCARD_PATH)"
 
 .DEFAULT_GOAL := help
-.PHONY: help bootstrap doctor release-preflight status status-internal pakrat-local-feed-test leaf-release-policy-test shader-bundle-release-policy-test shader-coverage-policy-test shader-global-scope-policy-test input-roster-policy-test log-safety-policy-test flycast-release-policy-smoke yabasanshiro-release-policy-smoke yabasanshiro-stage-policy-smoke fun-drastic-release-policy-smoke fun-drastic-stage-policy-smoke core-rebuild-gate-test package-quiesce-smoke xylem-session-test xylem-stage adb-enable-marker adb-disable-marker adb-tail-logs adb-large-library-create adb-large-library-clean adb-large-library-status adb-install-wrapper adb-uninstall-wrapper benchmark-ppsspp
+.PHONY: help bootstrap doctor release-preflight status status-internal pakrat-local-feed-test leaf-release-policy-test shader-bundle-release-policy-test shader-coverage-policy-test shader-global-scope-policy-test input-roster-policy-test log-safety-policy-test flycast-release-policy-smoke yabasanshiro-release-policy-smoke yabasanshiro-stage-policy-smoke fun-drastic-release-policy-smoke fun-drastic-stage-policy-smoke core-rebuild-gate-test package-quiesce-smoke xylem-session-test xylem-stage xylem-zip adb-enable-marker adb-disable-marker adb-tail-logs adb-large-library-create adb-large-library-clean adb-large-library-status adb-install-wrapper adb-uninstall-wrapper benchmark-ppsspp
 
 help:
 	@echo "Leaf workspace commands (DEVICE=$(DEVICE), WORKSPACE_DIR=$(WORKSPACE_DIR)):"
@@ -77,6 +77,8 @@ help:
 	@echo "  make xylem-session-test                   test the xylem lab session's power handoff (Docker)"
 	@echo "  make xylem-stage [XYLEM_PLATFORM=rgdsplus] [XYLEM_HOST=10.61.0.1]"
 	@echo "                                            build the OS=xylem launcher payload and copy it to a unit's card"
+	@echo "  make xylem-zip TOOLCHAIN_IMAGE=sha256:... [LEAF_RELEASE_VERSION=...]"
+	@echo "                                            the same payload, with games, as a zip for a unit's LEAF drive"
 	@echo "  make adb-enable-marker                    enable Leaf launcher marker"
 	@echo "  make adb-disable-marker                   disable Leaf launcher marker"
 	@echo "  make adb-tail-logs                        tail launcher logs"
@@ -190,6 +192,16 @@ xylem-stage:
 		LAUNCHER_SWITCHER_DIR="$(LAUNCHER_SWITCHER_DIR)" TOOLCHAIN_IMAGE="$(TOOLCHAIN_IMAGE)" \
 		LEAF_WORKSPACE_DIR="$(WORKSPACE_DIR)" sh xylem/stage-xylem.sh \
 		--platform "$(XYLEM_PLATFORM)" $(XYLEM_STAGE_FLAGS) "$(XYLEM_HOST)"
+
+# The same tree as one zip for a unit's LEAF drive, with RetroArch and every
+# core (xylem/make-xylem-zip.sh): build/release/xylem/Leaf-VERSION-xylem-BOARD.zip.
+# TOOLCHAIN_IMAGE must be an image ID (sha256:...).
+XYLEM_ZIP_FLAGS ?= --games --cores all
+xylem-zip:
+	@JAWAKA_DIR="$(JAWAKA_DIR)" CATASTROPHE_DIR="$(CATASTROPHE_DIR)" \
+		LAUNCHER_SWITCHER_DIR="$(LAUNCHER_SWITCHER_DIR)" TOOLCHAIN_IMAGE="$(TOOLCHAIN_IMAGE)" \
+		LEAF_WORKSPACE_DIR="$(WORKSPACE_DIR)" LEAF_RELEASE_VERSION="$(LEAF_RELEASE_VERSION)" \
+		sh xylem/make-xylem-zip.sh --platform "$(XYLEM_PLATFORM)" $(XYLEM_ZIP_FLAGS)
 
 adb-enable-marker:
 	scripts/adb-set-marker.sh on
