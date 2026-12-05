@@ -79,7 +79,7 @@ help:
 	@echo "                                            build the OS=xylem launcher payload and copy it to a unit's card"
 	@echo "  make xylem-zip TOOLCHAIN_IMAGE=sha256:... [LEAF_RELEASE_VERSION=...]"
 	@echo "                                            the same payload, with games, as a zip for a unit's LEAF drive"
-	@echo "    Add --portmaster to XYLEM_STAGE_FLAGS or XYLEM_ZIP_FLAGS to include a prebuilt PortMaster.pak"
+	@echo "    Add --portmaster to XYLEM_STAGE_FLAGS to lab-stage a prebuilt PortMaster.pak (xylem-zip refuses it)"
 	@echo "  make adb-enable-marker                    enable Leaf launcher marker"
 	@echo "  make adb-disable-marker                   disable Leaf launcher marker"
 	@echo "  make adb-tail-logs                        tail launcher logs"
@@ -180,7 +180,7 @@ XYLEM_TEST_IMAGES ?= busybox:1.36.1
 
 xylem-session-test:
 	@python3 xylem/test/platform-defaults-test.py
-	@JAWAKA_DIR="$(WORKSPACE_DIR)/Jawaka" XYLEM_TEST_IMAGES="$(XYLEM_TEST_IMAGES)" sh xylem/test/run.sh
+	@JAWAKA_DIR="$(JAWAKA_DIR)" XYLEM_TEST_IMAGES="$(XYLEM_TEST_IMAGES)" sh xylem/test/run.sh
 
 # The board: mlp1 or rgdsplus (xylem/boards), with Green Genes' unit of it
 XYLEM_PLATFORM ?= mlp1

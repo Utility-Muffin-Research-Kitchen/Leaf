@@ -80,8 +80,9 @@ remove_virtual_node() {
 }
 
 watch_virtual_input() {
-    # Jawaka freezes /dev/input for the launch. Mirror only new virtual nodes
-    # (e.g. gptokeyb), never devices hidden when the roster was frozen.
+    # Jawaka freezes /dev/input for the launch. Mirror only the new virtual
+    # nodes gptokeyb makes, never devices hidden when the roster was frozen
+    # and no other uinput device (Leaf's own gamepad, a remote pad).
     mirrored=
     watching=1
     trap 'for sysdev in $mirrored; do remove_virtual_node "$sysdev"; done' EXIT
@@ -102,6 +103,11 @@ watch_virtual_input() {
                 *" $sysdev "*) continue ;;
             esac
             event="${sysdev%/dev}"
+            IFS= read -r name <"${event%/*}/name" 2>/dev/null || continue
+            case $name in
+                "Fake Keyboard"|"Fake Keyboard Mouse"|"Fake Absolute Mouse") ;;
+                *) continue ;;
+            esac
             node="/dev/input/${event##*/}"
             [ ! -e "$node" ] || continue
             if IFS= read -r devnum <"$sysdev" &&

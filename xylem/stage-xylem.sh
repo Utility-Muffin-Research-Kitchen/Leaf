@@ -63,9 +63,11 @@
 # launch scripts draw as Wayland clients when the session says
 # LEAF_DISPLAY_SERVER=wayland (umrk-workspace plans/xylem/standalone-emulators.md).
 #
-# plus each --pak DIR (a built .pak folder) at Apps/PLATFORM/. --portmaster
-# adds the prebuilt build/PLATFORM/package/PortMaster.pak from
-# PORTMASTER_XYLEM_DIR (default XYLEM_PAKS_WORKSPACE/PortMaster-xylem).
+# plus each --pak DIR (a built .pak folder) at Apps/PLATFORM/. --portmaster,
+# for lab staging, adds the prebuilt build/PLATFORM/package/PortMaster.pak
+# from PORTMASTER_XYLEM_DIR (default XYLEM_PAKS_WORKSPACE/PortMaster-xylem);
+# units get PortMaster from Pak Rat, so the zip refuses it, and sending
+# refuses to replace a PortMaster.pak that Pak Rat installed.
 # --bundled adds the paks a Leaf release bundles (stock's STAGE_APPS without
 # ssh-server, which waits for the OS's own Dropbear): Central Scrutinizer, Thing-File, Fugazi and
 # Joe's Calibrage, from their builds where scripts/app-package-policy.sh says
@@ -249,6 +251,19 @@ if [ "$send" = 1 ]; then
 	# Never under someone's game: Leaf's stop would end it
 	running=$(ssh_ "pidof retroarch PPSSPPSDL flycast drastic drastic64 mupen64plus yabasanshiro 2> /dev/null; true")
 	[ -z "$running" ] || die "a game runs on $host (pid $running): quit it first"
+	# --portmaster is lab staging: a PortMaster.pak that Pak Rat installed
+	# stays Pak Rat's, as scripts/adb-stage-app-package.sh keeps it
+	if [ "$portmaster" = 1 ]; then
+		owner=$(ssh_ "db=$CARD/.umrk/$PLATFORM/library.db; [ -f \$db ] || exit 0
+			command -v sqlite3 > /dev/null || { echo '?'; exit 0; }
+			sqlite3 \$db \"SELECT store_id FROM pakrat_installs WHERE install_path = '$PLATFORM/PortMaster.pak';\"") ||
+			die "can't read Pak Rat's installs on $host"
+		case $owner in
+		"") ;;
+		"?") die "$host has a library but no sqlite3 to tell whether Pak Rat owns Apps/$PLATFORM/PortMaster.pak" ;;
+		*) die "refusing to overwrite Pak Rat-owned package $owner at Apps/$PLATFORM/PortMaster.pak; uninstall it in Pak Rat before using --portmaster" ;;
+		esac
+	fi
 fi
 
 # ── Bundled paks ────────────────────────────────────────────────────────────
@@ -273,6 +288,9 @@ if [ "$portmaster" = 1 ]; then
 	dir=$PORTMASTER_XYLEM_DIR/build/$PLATFORM/package/PortMaster.pak
 	[ -f "$dir/pak.json" ] && [ -f "$dir/launch-port.sh" ] ||
 		die "no PortMaster.pak with pak.json and launch-port.sh at $dir: build it for $PLATFORM first"
+	# Its settings app draws with Catastrophe, like the bundled paks
+	grep -q -a 'Leaf Gamepad' "$dir/bin/portmaster-settings" 2> /dev/null ||
+		die "PortMaster.pak at $dir was built without the Leaf Gamepad's raw map: build it against Catastrophe's xylem branch"
 	validate_launch_policy "$dir"
 	paks="$paks$dir
 "

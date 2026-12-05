@@ -100,6 +100,7 @@ EOF
     sys_input=/sys/devices/virtual/input
     mkdir -p "$sys_input/input1/event78" "$fx/bin"
     printf '13:78\n' >"$sys_input/input1/event78/dev"
+    printf 'Fake Keyboard\n' >"$sys_input/input1/name"
     cat >"$fx/bin/mknod" <<'EOF'
 #!/bin/sh
 printf '%s:%s\n' "$5" "$6" >"$3"
@@ -118,10 +119,15 @@ EOF
     PATH="$fx/bin:$PATH" /bin/sh "$runner" "$port" >"$fx/session-log" 2>&1 &
     wrapper=$!
     check "the port spawned a child" wait_for "$PORT_TEST_SIGNALS" '^READY$' 5
+    mkdir -p "$sys_input/input3/event80"
+    printf 'Leaf Gamepad\n' >"$sys_input/input3/name"
+    printf '13:80\n' >"$sys_input/input3/event80/dev"
     mkdir -p "$sys_input/input2/event79"
+    printf 'Fake Keyboard Mouse\n' >"$sys_input/input2/name"
     printf '13:79\n' >"$sys_input/input2/event79/dev"
-    check "mirrors a virtual event node created during the game" wait_for /dev/input/event79 '^13:79$' 5
+    check "mirrors gptokeyb's virtual event node created during the game" wait_for /dev/input/event79 '^13:79$' 5
     check "does not expose virtual devices absent from the initial roster" [ ! -e /dev/input/event78 ]
+    check "does not mirror a virtual device that isn't gptokeyb's" [ ! -e /dev/input/event80 ]
     kill -TERM "$wrapper" 2>/dev/null
     wait "$wrapper"
     check "the runner exits on TERM" [ "$?" -eq 143 ]
@@ -162,11 +168,13 @@ EOF
         mkdir -p "$pak"
         printf '{"name":"PortMaster"}\n' >"$pak/pak.json"
         printf '#!/bin/sh\nexit 0\n' >"$pak/launch-port.sh"
+        mkdir -p "$pak/bin"
+        printf 'ELF ... Leaf Gamepad ...\n' >"$pak/bin/portmaster-settings"
         pkg="$leaf/build/stage/$p-xylem/package"
         staged="$pkg/.system/leaf/platforms/$p/emulators/ports/launch.sh"
         sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform "$p" >"$fx/$p-stage.log" 2>&1
         check "assembles without --games or --portmaster ($p)" [ "$?" -eq 0 ]
-        check "stages the executable Xylem runner ($p)" [ -x "$staged" ]
+        check "stages the executable xylem runner ($p)" [ -x "$staged" ]
         check "the overlay wins over the stock wrapper ($p)" cmp -s "$staged" "$runner"
         check "PortMaster is opt-in ($p)" [ ! -e "$pkg/Apps/$p/PortMaster.pak" ]
         sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform "$p" --portmaster >"$fx/$p-pak.log" 2>&1
@@ -174,6 +182,57 @@ EOF
         check "stages PortMaster for the selected board ($p)" [ -f "$pkg/Apps/$p/PortMaster.pak/pak.json" ]
         check "stages PortMaster's entry point ($p)" cmp -s "$pkg/Apps/$p/PortMaster.pak/launch-port.sh" "$pak/launch-port.sh"
     done
+    sh "$leaf/xylem/make-xylem-zip.sh" --platform rgdsplus --portmaster >"$fx/zip.log" 2>&1
+    check "the zip refuses --portmaster" [ "$?" -eq 2 ]
+    check "the zip says PortMaster comes from Pak Rat" has "$fx/zip.log" 'Pak Rat'
+    printf 'ELF without the raw map\n' >"$pak/bin/portmaster-settings"
+    sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform rgdsplus --portmaster >"$fx/raw-map.log" 2>&1
+    check "rejects a PortMaster.pak built without the Leaf Gamepad's raw map" [ "$?" -ne 0 ]
+    check "says why it rejects the pak" has "$fx/raw-map.log" "Leaf Gamepad's raw map"
+    printf 'ELF ... Leaf Gamepad ...\n' >"$pak/bin/portmaster-settings"
+
+    # Sending: a fake ssh runs the Pak Rat query here, against a library at
+    # the card's path, and stops at the next step (the boot hook's query).
+    mkdir -p "$fx/bin"
+    cat >"$fx/bin/ssh" <<'EOF'
+#!/bin/sh
+while [ $# -gt 0 ]; do case $1 in root@*) shift; break ;; esac; shift; done
+printf '%s\n' "$*" >>"${SSH_TEST_LOG:?}"
+case $* in
+*mountpoint*|*pidof*) exit 0 ;;
+*GG_BOARD*) echo mlp1 ;;
+*library.db*) exec sh -c "$*" ;;
+*) exit 97 ;;
+esac
+EOF
+    cat >"$fx/bin/sqlite3" <<'EOF'
+#!/bin/sh
+exec python3 -c 'import sqlite3, sys
+for row in sqlite3.connect(sys.argv[1]).execute(sys.argv[2]): print("\t".join(map(str, row)))' "$@"
+EOF
+    chmod 755 "$fx/bin/ssh" "$fx/bin/sqlite3"
+    export SSH_TEST_LOG="$fx/ssh.log"
+    library=/mnt/sdcard/.umrk/mlp1/library.db
+    mkdir -p "${library%/*}"
+    python3 -c 'import sqlite3, sys
+db = sqlite3.connect(sys.argv[1])
+db.execute("CREATE TABLE pakrat_installs (store_id TEXT, install_path TEXT)")
+db.execute("INSERT INTO pakrat_installs VALUES (?, ?)", ("org.umrk.portmaster-xylem", "mlp1/PortMaster.pak"))
+db.commit()' "$library"
+    PATH="$fx/bin:$PATH" sh "$leaf/xylem/stage-xylem.sh" --no-build --platform mlp1 --portmaster 10.0.0.1 >"$fx/owned.log" 2>&1
+    check "refuses to replace a PortMaster.pak that Pak Rat owns" [ "$?" -ne 0 ]
+    check "names Pak Rat's package" has "$fx/owned.log" 'Pak Rat-owned package org.umrk.portmaster-xylem'
+    check "stops before touching the unit" lacks "$SSH_TEST_LOG" init.d/leaf
+    python3 -c 'import sqlite3, sys
+db = sqlite3.connect(sys.argv[1])
+db.execute("UPDATE pakrat_installs SET install_path = ?", ("mlp1/Other.pak",))
+db.commit()' "$library"
+    : >"$SSH_TEST_LOG"
+    PATH="$fx/bin:$PATH" sh "$leaf/xylem/stage-xylem.sh" --no-build --platform mlp1 --portmaster 10.0.0.1 >"$fx/free.log" 2>&1
+    check "goes on when Pak Rat owns no PortMaster.pak" has "$SSH_TEST_LOG" init.d/leaf
+    check "doesn't call the pak Pak Rat's" lacks "$fx/free.log" 'Pak Rat-owned'
+    rm -rf /mnt/sdcard/.umrk
+
     printf '#!/bin/sh\nset -e\n' >"$pak/launch-port.sh"
     sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform rgdsplus --portmaster >"$fx/bad-pak.log" 2>&1
     check "rejects a pak with an unsafe launch log" [ "$?" -ne 0 ]

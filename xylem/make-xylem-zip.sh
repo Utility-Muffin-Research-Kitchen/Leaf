@@ -8,8 +8,8 @@
 # The zip holds the tree `make xylem-stage` puts on the card, built and
 # assembled by stage-xylem.sh --assemble-only with the options given (the
 # Makefile's xylem-zip passes --games --bundled --cores all --emulators all;
-# --portmaster is for lab staging, since PortMaster reaches units through Pak
-# Rat), plus
+# it refuses --portmaster, which is for lab staging: PortMaster reaches units
+# through Pak Rat), plus
 #
 #   .system/leaf/platforms/PLATFORM/launcher/xylem-release
 #
@@ -37,6 +37,10 @@ PLATFORM=mlp1
 prev=
 for a in "$@"; do
 	[ "$prev" != --platform ] || PLATFORM=$a
+	[ "$a" != --portmaster ] || {
+		echo "make-xylem-zip: --portmaster is for lab staging: PortMaster reaches units through Pak Rat (org.umrk.portmaster-xylem)" >&2
+		exit 2
+	}
 	prev=$a
 done
 case $PLATFORM in
