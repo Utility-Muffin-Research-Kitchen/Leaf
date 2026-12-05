@@ -4,7 +4,8 @@
 # what starting a game needs: RetroArch, cores, and a standalone emulator.
 #
 #   xylem/stage-xylem.sh [--platform mlp1|rgdsplus] [--games] [--bundled]
-#                        [--cores "LIST"|all] [--pak DIR]...
+#                        [--cores "LIST"|all] [--emulators "LIST"|all]
+#                        [--pak DIR]...
 #                        [--no-build] [--no-wait] [--assemble-only] [HOST]
 #
 # The platform is the board: mlp1 (the default), or rgdsplus for the RG DS Plus;
@@ -54,6 +55,13 @@
 #   emulators/ppsspp                              PPSSPP-spruce's package built
 #                                                 with MLP1_WAYLAND_WSI=ON
 #
+# and with --emulators, the standalone emulators named (mupen64plus, flycast,
+# drastic, fun-drastic, yabasanshiro, or all of them) at
+# .system/leaf/platforms/PLATFORM/emulators/NAME: each one's stock MLP1 package
+# as stage/mlp1.mk names it (MLP1_<NAME>_PACKAGE), built beforehand. Their
+# launch scripts draw as Wayland clients when the session says
+# LEAF_DISPLAY_SERVER=wayland (umrk-workspace plans/xylem/standalone-emulators.md).
+#
 # plus each --pak DIR (a built .pak folder) at Apps/PLATFORM/. --bundled adds
 # the paks a Leaf release bundles (stock's STAGE_APPS but ssh-server, which
 # waits for the OS's own Dropbear): Central Scrutinizer, Thing-File, Fugazi and
@@ -91,6 +99,7 @@ wait=1
 send=1
 games=0
 bundled=0
+emulators=
 paks=
 host=
 PLATFORM=mlp1
@@ -100,6 +109,7 @@ while [ $# -gt 0 ]; do
 	--games) games=1 ;;
 	--bundled) bundled=1 ;;
 	--cores) games=1; CORES=${2:?--cores needs a list}; shift ;;
+	--emulators) emulators=${2:?--emulators needs a list}; shift ;;
 	--pak) [ -f "${2:-}/pak.json" ] || { echo "stage-xylem: no pak.json in ${2:-}" >&2; exit 2; }
 		paks="$paks$(cd "$2" && pwd)
 "; shift ;;
@@ -152,16 +162,46 @@ CORES=${CORES:-snes9x pcsx_rearmed}
 PAKS_WORKSPACE=${XYLEM_PAKS_WORKSPACE:-$workspace}
 BUNDLED_APPS="CentralScrutinizer Thing-File Fugazi joes-calibrage"
 BUNDLED_CATASTROPHE_APPS="CentralScrutinizer Fugazi joes-calibrage"
+# --emulators: stage/common.mk's checkouts and stage/mlp1.mk's packages
+STANDALONE_EMULATORS="mupen64plus flycast drastic fun-drastic yabasanshiro"
+MLP1_MUPEN64PLUS_PACKAGE=${MLP1_MUPEN64PLUS_PACKAGE:-${N64_STANDALONE_DIR:-$workspace/N64-standalone}/output/mlp1/mupen64plus}
+MLP1_FLYCAST_PACKAGE=${MLP1_FLYCAST_PACKAGE:-${FLYCAST_STANDALONE_DIR:-$workspace/Flycast-standalone}/output/mlp1/flycast}
+MLP1_DRASTIC_PACKAGE=${MLP1_DRASTIC_PACKAGE:-$leaf/build/drastic/mlp1/drastic}
+MLP1_FUN_DRASTIC_PACKAGE=${MLP1_FUN_DRASTIC_PACKAGE:-${FUN_DRASTIC_STANDALONE_DIR:-$workspace/Fun-Drastic-standalone}/output/mlp1/fun-drastic}
+MLP1_YABASANSHIRO_PACKAGE=${MLP1_YABASANSHIRO_PACKAGE:-${YABASANSHIRO_STANDALONE_DIR:-$workspace/Yabasanshiro-standalone}/output/mlp1/yabasanshiro}
 # What the image must have instead of launcher/lib
 LIBS="libSDL2-2.0.so.0 libSDL2_ttf-2.0.so.0 libSDL2_image-2.0.so.0 libcurl.so.4 libssl.so.3 libcrypto.so.3 libsqlite3.so.0 libwayland-client.so.0"
 
 say() { echo "stage-xylem: $*"; }
 die() { echo "stage-xylem: $*" >&2; exit 1; }
 
-if [ "$games" = 1 ]; then
+[ "$emulators" != all ] || emulators=$STANDALONE_EMULATORS
+if [ "$games" = 1 ] || [ -n "$emulators" ]; then
 	LIBS="$LIBS libEGL.so.1 libGLESv2.so.2 libvulkan.so.1 libpulse.so.0 libasound.so.2 libfreetype.so.6 libwayland-egl.so.1 libwayland-cursor.so.0 libxkbcommon.so.0"
+fi
+if [ "$games" = 1 ]; then
 	[ "$CORES" != all ] || CORES=$(cd "$CORES_OUT/cores" && ls ./*_libretro.so | sed -e 's#^\./##' -e 's/_libretro\.so$//')
 fi
+emulator_package() {
+	case $1 in
+	mupen64plus) echo "$MLP1_MUPEN64PLUS_PACKAGE" ;;
+	flycast) echo "$MLP1_FLYCAST_PACKAGE" ;;
+	drastic) echo "$MLP1_DRASTIC_PACKAGE" ;;
+	fun-drastic) echo "$MLP1_FUN_DRASTIC_PACKAGE" ;;
+	yabasanshiro) echo "$MLP1_YABASANSHIRO_PACKAGE" ;;
+	*) return 1 ;;
+	esac
+}
+for e in $emulators; do
+	d=$(emulator_package "$e") || die "no standalone emulator $e (there are: $STANDALONE_EMULATORS)"
+	if [ ! -f "$d/launch.sh" ]; then
+		case $e in
+		drastic) how="OUTPUT_DIR=$d $leaf/scripts/package-drastic-mlp1.sh" ;;
+		*) how="make package-mlp1 in its repo" ;;
+		esac
+		die "no $e package at $d: build it first ($how), or name another with MLP1_$(echo "$e" | tr 'a-z-' 'A-Z_')_PACKAGE"
+	fi
+done
 
 for d in "$JAWAKA_DIR" "$CATASTROPHE_DIR" "$OVERLAY"; do
 	[ -d "$d" ] || die "no checkout at $d (set JAWAKA_DIR, CATASTROPHE_DIR, LAUNCHER_SWITCHER_DIR)"
@@ -194,7 +234,7 @@ if [ "$send" = 1 ]; then
 	*) die "$host's image lacks $(echo $missing | tr '\n' ' '): flash a newer image" ;;
 	esac
 	# Never under someone's game: Leaf's stop would end it
-	running=$(ssh_ "pidof retroarch PPSSPPSDL flycast drastic mupen64plus yabasanshiro 2> /dev/null; true")
+	running=$(ssh_ "pidof retroarch PPSSPPSDL flycast drastic drastic64 mupen64plus yabasanshiro 2> /dev/null; true")
 	[ -z "$running" ] || die "a game runs on $host (pid $running): quit it first"
 fi
 
@@ -336,6 +376,21 @@ if [ "$games" = 1 ]; then
 	python3 "$leaf/scripts/validate-logsafe-wrappers.py" "$platform_dir" > /dev/null ||
 		die "the payload has a wrapper that isn't log-safe (scripts/validate-logsafe-wrappers.py)"
 fi
+if [ -n "$emulators" ]; then
+	mkdir -p "$platform_dir/emulators"
+	for e in $emulators; do
+		d=$(emulator_package "$e")
+		# stage/mlp1.mk's checks, on the package as it ships
+		python3 "$leaf/scripts/validate-input-roster-policy.py" "$d" > /dev/null ||
+			die "$e breaks the input roster policy (scripts/validate-input-roster-policy.py $d)"
+		python3 "$leaf/scripts/validate-logsafe-wrappers.py" "$d" > /dev/null ||
+			die "$e has a wrapper that isn't log-safe (scripts/validate-logsafe-wrappers.py $d)"
+		# One that drives KMS itself on stock has to know the Wayland path
+		! grep -q kmsdrm "$d/launch.sh" || grep -q LEAF_DISPLAY_SERVER "$d/launch.sh" ||
+			say "warning: $e's launch.sh drives KMS and predates the Wayland path (LEAF_DISPLAY_SERVER): it won't draw on xylem"
+		cp -Rf "$d" "$platform_dir/emulators/$e"
+	done
+fi
 for d in $PUBLIC_DIRS; do mkdir -p "$pkg/$d"; done
 [ ! -d "$JAWAKA_DIR/res/user_themes" ] || cp -Rf "$JAWAKA_DIR/res/user_themes/." "$pkg/Themes/"
 echo "$paks" | while read -r d; do
@@ -357,6 +412,7 @@ chmod 644 "$launcher/env.sh"
 		echo "retroarch-builds $(git -C "$RETROARCH_BUILDS_DIR" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 		echo "cores: $(echo $CORES)"
 	fi
+	[ -z "$emulators" ] || echo "emulators: $(echo $emulators)"
 } > "$launcher/README.txt"
 size=$(du -sk "$pkg" | cut -f1)
 files=$(find "$pkg" -type f | wc -l | tr -d ' ')
@@ -406,6 +462,20 @@ if [ "$games" = 1 ]; then
 	done; true")
 	if [ -n "$bad" ]; then
 		say "these won't start on $host's image:"
+		echo "$bad" | sed 's/^/  /'
+	fi
+fi
+if [ -n "$emulators" ]; then
+	# The same for the standalone emulators, each with its own lib/ first as
+	# its launch script has it
+	bad=$(ssh_ "cd $CARD/$rel && for e in $emulators; do
+		for f in emulators/\$e/bin/* emulators/\$e/lib/*.so*; do
+			[ -f \$f ] || continue
+			LD_LIBRARY_PATH=emulators/\$e/lib /lib/ld-linux-aarch64.so.1 --list ./\$f 2>&1 | grep 'not found' | sed \"s#^[[:space:]]*#\$f: #\"
+		done
+	done; true")
+	if [ -n "$bad" ]; then
+		say "these emulator files won't load on $host's image:"
 		echo "$bad" | sed 's/^/  /'
 	fi
 fi

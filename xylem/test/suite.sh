@@ -154,6 +154,8 @@ check "the launcher path" has "$fx/env.1" "^UMRK_LAUNCHER_PATH=$l\$"
 check "control state under the lab root" has "$fx/env.1" "^UMRK_INTERNAL_DATA_PATH=$fx/root/.umrk/mlp1\$"
 check "jawakad gets the request directory" has "$fx/env.1" "^UMRK_POWER_REQUEST_DIR=$dir\$"
 check "Green Genes' Weston socket" has "$fx/env.1" '^WAYLAND_DISPLAY=wayland-1$'
+check "no direct-DRM handoff" has "$fx/env.1" '^JAWAKA_DIRECT_DRM=0$'
+check "standalone emulators draw as Wayland clients" has "$fx/env.1" '^LEAF_DISPLAY_SERVER=wayland$'
 check "the session's clean-exit sentinel" has "$fx/env.1" "^UMRK_CLEAN_EXIT_SENTINEL=$STATE/clean-exit\$"
 check "the bundle's libraries" has "$fx/env.1" "^LD_LIBRARY_PATH=$l/lib"
 check "jawakad starts in the bundle" same "$(cat "$fx/cwd.1")" "$l"

@@ -174,6 +174,19 @@ make xylem-stage XYLEM_STAGE_FLAGS='--games --cores "snes9x pcsx_rearmed"'
   keeps the Leaf Gamepad on its raw button map, without which A and B come out
   swapped, and the script refuses a pak built without it.
 
+`--emulators "LIST"` stages standalone emulators (`mupen64plus`, `flycast`,
+`drastic`, `fun-drastic`, `yabasanshiro`, or `all`), each from its stock MLP1
+package, the same one `make stage-emulator` stages (`MLP1_<NAME>_PACKAGE`
+names another). Build the package first. They run as clients of the unit's
+Weston, which turns the picture for the panel: the session exports
+`LEAF_DISPLAY_SERVER=wayland`, and the launch scripts that drive the display
+themselves on stock switch to SDL's Wayland driver when they see it
+(`umrk-workspace` `plans/xylem/standalone-emulators.md`).
+
+```sh
+make xylem-stage XYLEM_STAGE_FLAGS='--emulators "mupen64plus flycast"'
+```
+
 The RG DS Plus runs the same binaries: both boards have Cortex-A55 cores.
 
 It stops if a game runs on the unit, and after copying lists anything the
