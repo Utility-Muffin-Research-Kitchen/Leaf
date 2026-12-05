@@ -3,7 +3,7 @@
 # it to the card of a unit over SSH, where the OS starts it. With --games, also
 # what starting a game needs: RetroArch, cores, and a standalone emulator.
 #
-#   xylem/stage-xylem.sh [--platform mlp1|rgdsplus] [--games] [--bundled]
+#   xylem/stage-xylem.sh [--platform mlp1|rgdsplus] [--games] [--bundled] [--portmaster]
 #                        [--cores "LIST"|all] [--emulators "LIST"|all]
 #                        [--pak DIR]...
 #                        [--no-build] [--no-wait] [--assemble-only] [HOST]
@@ -32,7 +32,8 @@
 #                                                 defaults (no boot animation),
 #                                                 compiled i18n, platform.d,
 #                                                 then xylem/overlay over them
-#                                                 (the Leaf Gamepad's RetroArch
+#                                                 (the Ports runner and the
+#                                                 Leaf Gamepad's RetroArch
 #                                                 autoconfig). Another board
 #                                                 than the MLP1 gets the catalog
 #                                                 and RetroArch's defaults only,
@@ -62,9 +63,11 @@
 # launch scripts draw as Wayland clients when the session says
 # LEAF_DISPLAY_SERVER=wayland (umrk-workspace plans/xylem/standalone-emulators.md).
 #
-# plus each --pak DIR (a built .pak folder) at Apps/PLATFORM/. --bundled adds
-# the paks a Leaf release bundles (stock's STAGE_APPS but ssh-server, which
-# waits for the OS's own Dropbear): Central Scrutinizer, Thing-File, Fugazi and
+# plus each --pak DIR (a built .pak folder) at Apps/PLATFORM/. --portmaster
+# adds the prebuilt build/PLATFORM/package/PortMaster.pak from
+# PORTMASTER_XYLEM_DIR (default XYLEM_PAKS_WORKSPACE/PortMaster-xylem).
+# --bundled adds the paks a Leaf release bundles (stock's STAGE_APPS without
+# ssh-server, which waits for the OS's own Dropbear): Central Scrutinizer, Thing-File, Fugazi and
 # Joe's Calibrage, from their builds where scripts/app-package-policy.sh says
 # (each repo's build/mlp1/package, under XYLEM_PAKS_WORKSPACE, by default the
 # workspace). It builds none of them. The Catastrophe paks must be built against
@@ -99,6 +102,7 @@ wait=1
 send=1
 games=0
 bundled=0
+portmaster=0
 emulators=
 paks=
 host=
@@ -108,6 +112,7 @@ while [ $# -gt 0 ]; do
 	--platform) PLATFORM=${2:?--platform needs a board}; shift ;;
 	--games) games=1 ;;
 	--bundled) bundled=1 ;;
+	--portmaster) portmaster=1 ;;
 	--cores) games=1; CORES=${2:?--cores needs a list}; shift ;;
 	--emulators) emulators=${2:?--emulators needs a list}; shift ;;
 	--pak) [ -f "${2:-}/pak.json" ] || { echo "stage-xylem: no pak.json in ${2:-}" >&2; exit 2; }
@@ -158,8 +163,9 @@ PPSSPP_PACKAGE=${PPSSPP_PACKAGE:-$PPSSPP_SPRUCE_DIR/output/mlp1/ppsspp}
 RA_OUT=$RETROARCH_BUILDS_DIR/output/mlp1
 CORES_OUT=$CORES_SPRUCE_DIR/output/mlp1
 CORES=${CORES:-snes9x pcsx_rearmed}
-# --bundled: the repos, and those of them drawn with Catastrophe
+# --bundled and --portmaster
 PAKS_WORKSPACE=${XYLEM_PAKS_WORKSPACE:-$workspace}
+PORTMASTER_XYLEM_DIR=${PORTMASTER_XYLEM_DIR:-$PAKS_WORKSPACE/PortMaster-xylem}
 BUNDLED_APPS="CentralScrutinizer Thing-File Fugazi joes-calibrage"
 BUNDLED_CATASTROPHE_APPS="CentralScrutinizer Fugazi joes-calibrage"
 # --emulators: stage/common.mk's checkouts and stage/mlp1.mk's packages
@@ -174,6 +180,13 @@ LIBS="libSDL2-2.0.so.0 libSDL2_ttf-2.0.so.0 libSDL2_image-2.0.so.0 libcurl.so.4 
 
 say() { echo "stage-xylem: $*"; }
 die() { echo "stage-xylem: $*" >&2; exit 1; }
+
+validate_launch_policy() {
+	python3 "$leaf/scripts/validate-input-roster-policy.py" "$1" > /dev/null ||
+		die "$1 breaks the input roster policy (scripts/validate-input-roster-policy.py)"
+	python3 "$leaf/scripts/validate-logsafe-wrappers.py" "$1" > /dev/null ||
+		die "$1 has a wrapper that isn't log-safe (scripts/validate-logsafe-wrappers.py)"
+}
 
 [ "$emulators" != all ] || emulators=$STANDALONE_EMULATORS
 if [ "$games" = 1 ] || [ -n "$emulators" ]; then
@@ -256,6 +269,14 @@ if [ "$bundled" = 1 ]; then
 "
 	done
 fi
+if [ "$portmaster" = 1 ]; then
+	dir=$PORTMASTER_XYLEM_DIR/build/$PLATFORM/package/PortMaster.pak
+	[ -f "$dir/pak.json" ] && [ -f "$dir/launch-port.sh" ] ||
+		die "no PortMaster.pak with pak.json and launch-port.sh at $dir: build it for $PLATFORM first"
+	validate_launch_policy "$dir"
+	paks="$paks$dir
+"
+fi
 
 # ── Build ───────────────────────────────────────────────────────────────────
 if [ "$build" = 1 ]; then
@@ -297,6 +318,7 @@ cp -Rf "$CATASTROPHE_DIR/res/assets" "$launcher/res/assets"
 # RetroArch's alone
 (cd "$OVERLAY" && find . -path ./boot-animation -prune -o -type f -print) | while read -r f; do
 	case $PLATFORM:$f in
+	*:./emulators/ports/launch.sh) continue ;; # xylem's overlay supplies this
 	mlp1:*|*:./defaults/*|*:./manifest.json) ;;
 	*) continue ;;
 	esac
@@ -371,20 +393,11 @@ if [ "$games" = 1 ]; then
 	else
 		say "no PPSSPP package at $PPSSPP_PACKAGE: left out"
 	fi
-	python3 "$leaf/scripts/validate-input-roster-policy.py" "$platform_dir" > /dev/null ||
-		die "the payload breaks the input roster policy (scripts/validate-input-roster-policy.py)"
-	python3 "$leaf/scripts/validate-logsafe-wrappers.py" "$platform_dir" > /dev/null ||
-		die "the payload has a wrapper that isn't log-safe (scripts/validate-logsafe-wrappers.py)"
 fi
 if [ -n "$emulators" ]; then
 	mkdir -p "$platform_dir/emulators"
 	for e in $emulators; do
 		d=$(emulator_package "$e")
-		# stage/mlp1.mk's checks, on the package as it ships
-		python3 "$leaf/scripts/validate-input-roster-policy.py" "$d" > /dev/null ||
-			die "$e breaks the input roster policy (scripts/validate-input-roster-policy.py $d)"
-		python3 "$leaf/scripts/validate-logsafe-wrappers.py" "$d" > /dev/null ||
-			die "$e has a wrapper that isn't log-safe (scripts/validate-logsafe-wrappers.py $d)"
 		# One that drives KMS itself on stock has to know the Wayland path
 		! grep -q kmsdrm "$d/launch.sh" || grep -q LEAF_DISPLAY_SERVER "$d/launch.sh" ||
 			say "warning: $e's launch.sh drives KMS and predates the Wayland path (LEAF_DISPLAY_SERVER): it won't draw on xylem"
@@ -403,6 +416,7 @@ cp -f "$board" "$launcher/board"
 sed "s/@PLATFORM@/$PLATFORM/" "$leaf/xylem/env.sh" > "$launcher/env.sh"
 chmod 755 "$launcher/leaf-xylem-session"
 chmod 644 "$launcher/env.sh"
+validate_launch_policy "$platform_dir"
 {
 	echo "Leaf's launcher for xylem ($PLATFORM), staged $(date -u +%Y-%m-%dT%H:%MZ)"
 	echo "leaf $(git -C "$leaf" rev-parse --short HEAD 2>/dev/null || echo unknown)"
