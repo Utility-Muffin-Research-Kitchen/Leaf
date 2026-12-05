@@ -7,7 +7,7 @@
 #
 # The zip holds the tree `make xylem-stage` puts on the card, built and
 # assembled by stage-xylem.sh --assemble-only with the options given (the
-# Makefile's xylem-zip passes --games --cores all), plus
+# Makefile's xylem-zip passes --games --bundled --cores all), plus
 #
 #   .system/leaf/platforms/PLATFORM/launcher/xylem-release
 #
