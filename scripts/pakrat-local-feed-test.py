@@ -399,6 +399,85 @@ class LocalFeedTest(unittest.TestCase):
                 hashlib.sha256(artifact_path.read_bytes()).hexdigest(),
             )
 
+    # ---- Leaf on xylem: <board>-xylem platforms ----------------------------
+
+    def add_package(self, app_dir: Path, platform: str, board: str) -> None:
+        """A second package of the app, built for another board."""
+        metadata_path = app_dir / "pakrat.json"
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        first = metadata["leaf"]["packages"][0]
+        source = app_dir / first["package_dir"]
+        package_dir = app_dir / "build" / board / "package" / first["install_name"]
+        shutil.copytree(source, package_dir)
+        runtime_path = package_dir / "pak.json"
+        runtime = json.loads(runtime_path.read_text(encoding="utf-8"))
+        runtime["platform"] = platform
+        runtime_path.write_text(json.dumps(runtime) + "\n", encoding="utf-8")
+        (package_dir / "payload.bin").write_bytes(f"payload-{board}".encode())
+        package = dict(first)
+        package["platform"] = platform
+        package["artifact_name"] = first["artifact_name"].replace(
+            first["platform"], platform
+        )
+        package["package_dir"] = str(package_dir.relative_to(app_dir))
+        metadata["leaf"]["packages"].append(package)
+        metadata_path.write_text(
+            json.dumps(metadata, indent=2) + "\n", encoding="utf-8"
+        )
+
+    def test_xylem_platforms_publish_ungated(self) -> None:
+        app = self.write_app(
+            "PortMaster",
+            "org.umrk.portmaster-xylem",
+            "PortMaster.pak",
+            "PortMaster.mlp1-xylem.pak.zip",
+            version="0.1.0",
+            platform="mlp1-xylem",
+        )
+        self.add_package(app, "rgdsplus-xylem", "rgdsplus")
+        self.run_feed([app])
+        catalog = self.catalog()
+        self.assertNotIn("content", catalog)
+        (entry,) = catalog["apps"]
+        self.assertEqual(entry["id"], "org.umrk.portmaster-xylem")
+        self.assertEqual(entry["version"], "0.1.0")
+        self.assertEqual(
+            [package["platform"] for package in entry["packages"]],
+            ["mlp1-xylem", "rgdsplus-xylem"],
+        )
+        for package in entry["packages"]:
+            self.assertEqual(package["install_name"], "PortMaster.pak")
+            self.assertNotIn("min_leaf_version", package)
+            self.assertNotIn("min_leaf_version", package["versions"][0])
+            artifact = package["artifact"]
+            self.assertEqual(
+                artifact["name"], f"PortMaster.{package['platform']}.pak.zip"
+            )
+            artifact_path = (
+                self.output / "pakrat" / "v1" / "artifacts"
+                / entry["id"] / "0.1.0" / artifact["name"]
+            )
+            self.assertTrue(artifact_path.is_file())
+        # Generating again merges with the history it wrote, per platform
+        self.run_feed([app])
+        self.assertEqual(self.catalog()["apps"][0]["packages"], entry["packages"])
+
+    def test_board_and_its_xylem_platform_are_exclusive(self) -> None:
+        app = self.write_app(
+            "Both", "org.example.both", "Both.pak", "Both.mlp1.pak.zip"
+        )
+        self.add_package(app, "mlp1-xylem", "mlp1-xylem")
+        result = self.run_feed([app], expected_ok=False)
+        self.assertIn("lists both mlp1 and mlp1-xylem", result.stderr)
+
+    def test_unknown_platform_only_is_rejected(self) -> None:
+        app = self.write_app(
+            "Other", "org.example.other", "Other.pak", "Other.pak.zip",
+            platform="tg5040",
+        )
+        result = self.run_feed([app], expected_ok=False)
+        self.assertIn("no MLP1 or <board>-xylem Leaf package", result.stderr)
+
     def test_duplicate_id_and_install_name_are_rejected(self) -> None:
         first = self.write_app(
             "First", "org.example.same", "First.pak", "First.pak.zip"

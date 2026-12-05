@@ -2,19 +2,16 @@
 # Handshake tests for leaf-xylem-session, run in a container by run.sh: the
 # real session script against a fake jawakad that writes the power handoff
 # with Jawaka's own power_request.h, a fake mount table, and stubbed sync,
-# mount and busybox. Nothing here touches a real mount or the power state.
+# mount and busybox. The ports mode tests the runner and stages fixtures
+# without a device. Nothing here touches a real mount or the power state.
 set -u
 SESSION="${SESSION:?}"
-FAKE="${FAKE:?}"
-export POWER_REQUEST="${POWER_REQUEST:?}"
-BASE="${TEST_BASE:-/tmp/leaf-xylem-test}"
+BASE="${TEST_BASE:?}"
 rm -rf "$BASE"
 mkdir -p "$BASE"
 passed=0
 failed=0
 current=""
-
-busybox 2>&1 | head -n 1
 
 check() {
     desc="$1"
@@ -42,6 +39,224 @@ wait_for() {
         polls=$((polls + 1))
     done
 }
+
+ports_tests() {
+    xylem="${SESSION%/*}"
+    leaf_src="${xylem%/*}"
+    fx="$BASE/runner"
+    runner="$fx/platform/emulators/ports/launch.sh"
+    ports_dir="$fx/card/Roms/Ports"
+    port="$ports_dir/Example Port.sh"
+    log_dir="$fx/logs"
+    port_log="$log_dir/ports/Example Port.log"
+    pak="$fx/second card/Apps/rgdsplus/PortMaster.pak"
+    mkdir -p "${runner%/*}" "$fx/platform/launcher" "$ports_dir" "$pak"
+    cp "$xylem/overlay/emulators/ports/launch.sh" "$runner"
+    printf 'export PLATFORM=rgdsplus\n' >"$fx/platform/launcher/env.sh"
+    cat >"$pak/launch-port.sh" <<'EOF'
+#!/bin/sh
+printf '%s|%s\n' "$PLATFORM" "$1" >"${PORT_TEST_DELEGATED:?}"
+exit 23
+EOF
+    chmod 644 "$pak/launch-port.sh"
+    : >"$port"
+    current="ports-delegation"
+    env -i PATH="$PATH" SDCARD_PATH="$fx/card" APPS_PATHS="$fx/card/Apps:$fx/second card/Apps" \
+        JAWAKA_GAME_ROM_ABS="Roms/Ports/Example Port.sh" PORT_TEST_DELEGATED="$fx/delegated" \
+        /bin/sh "$runner" >"$fx/session-log" 2>&1
+    check "delegation preserves the pak's exit status" [ "$?" -eq 23 ]
+    check "the non-executable second-card pak got the path and board" \
+        same "$(cat "$fx/delegated")" "rgdsplus|$port"
+
+    export PORT_TEST_FLOOR_CALLS="$fx/floor-calls" PORT_TEST_MARKER="$fx/port-ran"
+    export SDCARD_PATH="$fx/card" LOGS_PATH="$log_dir"
+    export JAWAKA_INPUT_VIRTUAL_EVENT="$fx/virtual-gamepad"
+    : >"$JAWAKA_INPUT_VIRTUAL_EVENT"
+    unset SDL_JOYSTICK_DEVICE
+    cat >"$port" <<'EOF'
+printf 'stdout|%s|%s|%s\n' "$PWD" "$PORT_TEST_FLOOR_ENV" "$SDL_JOYSTICK_DEVICE"
+printf 'stderr message\n' >&2
+printf '%s\n' "$SDL_JOYSTICK_DEVICE" >"$PORT_TEST_MARKER"
+exit 42
+EOF
+    current="ports-fallback"
+    timeout 10 /bin/sh "$runner" "$port" >"$fx/session-log" 2>&1
+    check "fallback preserves the port's exit status" [ "$?" -eq 42 ]
+    check "the floor starts with the port's directory" same "$(cat "$PORT_TEST_FLOOR_CALLS")" "start|$ports_dir"
+    check "the port runs from its folder with the floor environment and virtual joystick" \
+        same "$(grep '^stdout|' "$port_log")" "stdout|$ports_dir|ready|$JAWAKA_INPUT_VIRTUAL_EVENT"
+    check "the port's stderr also goes into its own log" has "$port_log" '^stderr message$'
+    check "port output stays out of the launcher session log" lacks "$fx/session-log" 'stdout|\|stderr message'
+
+    current="ports-unwritable-logs"
+    rm -f "$PORT_TEST_MARKER" "$port_log"
+    ln -s /dev/full "$port_log"
+    timeout 10 env SDL_JOYSTICK_DEVICE="/preset/roster" /bin/sh "$runner" "$port" >/dev/full 2>&1
+    check "unwritable session and port logs don't change the exit status" [ "$?" -eq 42 ]
+    check "the port still ran with the inherited roster" same "$(cat "$PORT_TEST_MARKER")" /preset/roster
+
+    current="ports-termination"
+    # run.sh binds an isolated sysfs tree and /dev/input for the watcher.
+    sys_input=/sys/devices/virtual/input
+    mkdir -p "$sys_input/input1/event78" "$fx/bin"
+    printf '13:78\n' >"$sys_input/input1/event78/dev"
+    printf 'Fake Keyboard\n' >"$sys_input/input1/name"
+    cat >"$fx/bin/mknod" <<'EOF'
+#!/bin/sh
+printf '%s:%s\n' "$5" "$6" >"$3"
+EOF
+    chmod 755 "$fx/bin/mknod"
+    export PORT_TEST_SIGNALS="$fx/signals"
+    export PORT_TEST_PORT_PID="$fx/port.pid" PORT_TEST_CHILD_PID="$fx/child.pid"
+    cat >"$port" <<'EOF'
+printf '%s\n' "$$" >"$PORT_TEST_PORT_PID"
+( trap '' TERM; exec sleep 60 ) &
+printf '%s\n' "$!" >"$PORT_TEST_CHILD_PID"
+trap 'echo TERM >>"$PORT_TEST_SIGNALS"; exit 0' TERM
+echo READY >>"$PORT_TEST_SIGNALS"
+wait
+EOF
+    PATH="$fx/bin:$PATH" /bin/sh "$runner" "$port" >"$fx/session-log" 2>&1 &
+    wrapper=$!
+    check "the port spawned a child" wait_for "$PORT_TEST_SIGNALS" '^READY$' 5
+    mkdir -p "$sys_input/input3/event80"
+    printf 'Leaf Gamepad\n' >"$sys_input/input3/name"
+    printf '13:80\n' >"$sys_input/input3/event80/dev"
+    mkdir -p "$sys_input/input2/event79"
+    printf 'Fake Keyboard Mouse\n' >"$sys_input/input2/name"
+    printf '13:79\n' >"$sys_input/input2/event79/dev"
+    check "mirrors gptokeyb's virtual event node created during the game" wait_for /dev/input/event79 '^13:79$' 5
+    check "does not expose virtual devices absent from the initial roster" [ ! -e /dev/input/event78 ]
+    check "does not mirror a virtual device that isn't gptokeyb's" [ ! -e /dev/input/event80 ]
+    kill -TERM "$wrapper" 2>/dev/null
+    wait "$wrapper"
+    check "the runner exits on TERM" [ "$?" -eq 143 ]
+    check "the port's shell got TERM" has "$PORT_TEST_SIGNALS" '^TERM$'
+    check "the watcher removes its mirrored node when stopped" [ ! -e /dev/input/event79 ]
+    for pid_file in "$PORT_TEST_PORT_PID" "$PORT_TEST_CHILD_PID"; do
+        check "the recorded process is gone (${pid_file##*/})" \
+            sh -c '! kill -0 "$1" 2>/dev/null || grep -q ") Z " "/proc/$1/stat"' sh "$(cat "$pid_file")"
+    done
+
+    current="stage-portmaster"
+    fx="$BASE/stage"
+    leaf="$fx/leaf"
+    export JAWAKA_DIR="$fx/jawaka" JAWAKA_XYLEM_BUILD_DIR="$fx/jawaka-build"
+    export CATASTROPHE_DIR="$fx/catastrophe" LAUNCHER_SWITCHER_DIR="$fx/switcher"
+    export XYLEM_PAKS_WORKSPACE="$fx/paks"
+    defaults="$LAUNCHER_SWITCHER_DIR/device/mlp1/defaults"
+    mkdir -p "$leaf/scripts" "$JAWAKA_DIR" "$JAWAKA_XYLEM_BUILD_DIR/bin" "$CATASTROPHE_DIR/res/fonts" \
+        "$CATASTROPHE_DIR/res/assets" "$defaults" "$LAUNCHER_SWITCHER_DIR/device/mlp1/emulators/ports"
+    cp -R "$xylem" "$leaf/"
+    cp "$leaf_src/scripts/validate-input-roster-policy.py" "$leaf_src/scripts/validate-logsafe-wrappers.py" "$leaf/scripts/"
+    for b in jawakad jawaka-launcher jawaka-menu jawaka-osd jawaka-platformctl jawaka-inhibitctl \
+        jawaka-retroarchctl jawaka-retroarch-runner jawaka-update-runner jawaka-ledd; do
+        : >"$JAWAKA_XYLEM_BUILD_DIR/bin/$b"
+    done
+    printf '# JW_OS_XYLEM\n' >"$JAWAKA_DIR/Makefile"
+    for s in 1 2 3 4; do : >"$CATASTROPHE_DIR/res/assets/assets@${s}x.png"; done
+    : >"$CATASTROPHE_DIR/res/font.ttf"
+    : >"$defaults/retroarch.cfg"
+    printf '{"platform":"mlp1","systems":[]}\n' >"$defaults/systems.json"
+    printf '{"platform":"mlp1","cores":[]}\n' >"$defaults/cores.json"
+    printf '{"platform":"mlp1","managed_apps":[]}\n' >"$defaults/../manifest.json"
+    printf 'stock wrapper must not ship on xylem\n' >"$defaults/../emulators/ports/launch.sh"
+    for p in mlp1 rgdsplus; do
+        mkdir -p "$JAWAKA_DIR/ports/$p"
+        : >"$JAWAKA_DIR/ports/$p/Makefile"
+        pak="$XYLEM_PAKS_WORKSPACE/PortMaster-xylem/build/$p/package/PortMaster.pak"
+        mkdir -p "$pak"
+        printf '{"name":"PortMaster"}\n' >"$pak/pak.json"
+        printf '#!/bin/sh\nexit 0\n' >"$pak/launch-port.sh"
+        mkdir -p "$pak/bin"
+        printf 'ELF ... Leaf Gamepad ...\n' >"$pak/bin/portmaster-settings"
+        pkg="$leaf/build/stage/$p-xylem/package"
+        staged="$pkg/.system/leaf/platforms/$p/emulators/ports/launch.sh"
+        sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform "$p" >"$fx/$p-stage.log" 2>&1
+        check "assembles without --games or --portmaster ($p)" [ "$?" -eq 0 ]
+        check "stages the executable xylem runner ($p)" [ -x "$staged" ]
+        check "the overlay wins over the stock wrapper ($p)" cmp -s "$staged" "$runner"
+        check "PortMaster is opt-in ($p)" [ ! -e "$pkg/Apps/$p/PortMaster.pak" ]
+        sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform "$p" --portmaster >"$fx/$p-pak.log" 2>&1
+        check "assembles with --portmaster ($p)" [ "$?" -eq 0 ]
+        check "stages PortMaster for the selected board ($p)" [ -f "$pkg/Apps/$p/PortMaster.pak/pak.json" ]
+        check "stages PortMaster's entry point ($p)" cmp -s "$pkg/Apps/$p/PortMaster.pak/launch-port.sh" "$pak/launch-port.sh"
+    done
+    sh "$leaf/xylem/make-xylem-zip.sh" --platform rgdsplus --portmaster >"$fx/zip.log" 2>&1
+    check "the zip refuses --portmaster" [ "$?" -eq 2 ]
+    check "the zip says PortMaster comes from Pak Rat" has "$fx/zip.log" 'Pak Rat'
+    printf 'ELF without the raw map\n' >"$pak/bin/portmaster-settings"
+    sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform rgdsplus --portmaster >"$fx/raw-map.log" 2>&1
+    check "rejects a PortMaster.pak built without the Leaf Gamepad's raw map" [ "$?" -ne 0 ]
+    check "says why it rejects the pak" has "$fx/raw-map.log" "Leaf Gamepad's raw map"
+    printf 'ELF ... Leaf Gamepad ...\n' >"$pak/bin/portmaster-settings"
+
+    # Sending: a fake ssh runs the Pak Rat query here, against a library at
+    # the card's path, and stops at the next step (the boot hook's query).
+    mkdir -p "$fx/bin"
+    cat >"$fx/bin/ssh" <<'EOF'
+#!/bin/sh
+while [ $# -gt 0 ]; do case $1 in root@*) shift; break ;; esac; shift; done
+printf '%s\n' "$*" >>"${SSH_TEST_LOG:?}"
+case $* in
+*mountpoint*|*pidof*) exit 0 ;;
+*GG_BOARD*) echo mlp1 ;;
+*library.db*) exec sh -c "$*" ;;
+*) exit 97 ;;
+esac
+EOF
+    cat >"$fx/bin/sqlite3" <<'EOF'
+#!/bin/sh
+exec python3 -c 'import sqlite3, sys
+for row in sqlite3.connect(sys.argv[1]).execute(sys.argv[2]): print("\t".join(map(str, row)))' "$@"
+EOF
+    chmod 755 "$fx/bin/ssh" "$fx/bin/sqlite3"
+    export SSH_TEST_LOG="$fx/ssh.log"
+    library=/mnt/sdcard/.umrk/mlp1/library.db
+    mkdir -p "${library%/*}"
+    python3 -c 'import sqlite3, sys
+db = sqlite3.connect(sys.argv[1])
+db.execute("CREATE TABLE pakrat_installs (store_id TEXT, install_path TEXT)")
+db.execute("INSERT INTO pakrat_installs VALUES (?, ?)", ("org.umrk.portmaster-xylem", "mlp1/PortMaster.pak"))
+db.commit()' "$library"
+    PATH="$fx/bin:$PATH" sh "$leaf/xylem/stage-xylem.sh" --no-build --platform mlp1 --portmaster 10.0.0.1 >"$fx/owned.log" 2>&1
+    check "refuses to replace a PortMaster.pak that Pak Rat owns" [ "$?" -ne 0 ]
+    check "names Pak Rat's package" has "$fx/owned.log" 'Pak Rat-owned package org.umrk.portmaster-xylem'
+    check "stops before touching the unit" lacks "$SSH_TEST_LOG" init.d/leaf
+    python3 -c 'import sqlite3, sys
+db = sqlite3.connect(sys.argv[1])
+db.execute("UPDATE pakrat_installs SET install_path = ?", ("mlp1/Other.pak",))
+db.commit()' "$library"
+    : >"$SSH_TEST_LOG"
+    PATH="$fx/bin:$PATH" sh "$leaf/xylem/stage-xylem.sh" --no-build --platform mlp1 --portmaster 10.0.0.1 >"$fx/free.log" 2>&1
+    check "goes on when Pak Rat owns no PortMaster.pak" has "$SSH_TEST_LOG" init.d/leaf
+    check "doesn't call the pak Pak Rat's" lacks "$fx/free.log" 'Pak Rat-owned'
+    rm -rf /mnt/sdcard/.umrk
+
+    printf '#!/bin/sh\nset -e\n' >"$pak/launch-port.sh"
+    sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform rgdsplus --portmaster >"$fx/bad-pak.log" 2>&1
+    check "rejects a pak with an unsafe launch log" [ "$?" -ne 0 ]
+    check "the pak passes through the log-safety validator" has "$fx/bad-pak.log" LOGSAFE002
+    printf '#!/bin/sh\nSDL_JOYSTICK_DEVICE=ignored\n' >"$pak/launch-port.sh"
+    sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform rgdsplus --portmaster >"$fx/bad-pak.log" 2>&1
+    check "rejects a pak that overwrites the roster" [ "$?" -ne 0 ]
+    check "the pak passes through the roster validator" has "$fx/bad-pak.log" ROSTER001
+    printf '#!/bin/sh\nset -e\n' >"$leaf/xylem/overlay/emulators/ports/launch.sh"
+    sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform rgdsplus >"$fx/bad-overlay.log" 2>&1
+    check "rejects an unsafe overlay without --games" [ "$?" -ne 0 ]
+    check "the assembled runner passes through the log-safety validator" has "$fx/bad-overlay.log" LOGSAFE002
+}
+
+if [ "${1:-}" = ports ]; then
+    ports_tests
+    echo "xylem ports and staging: $passed passed, $failed failed"
+    [ "$failed" -eq 0 ]
+    exit "$?"
+fi
+
+FAKE="${FAKE:?}"
+export POWER_REQUEST="${POWER_REQUEST:?}"
+busybox 2>&1 | head -n 1
 
 # A fixture: the lab layout, a fake mount table (root and a vfat /boot are
 # persistent), a fake uptime, and stubs that log to $fx/events. The barrier
