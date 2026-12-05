@@ -196,12 +196,13 @@ a mainline kernel doesn't have.
 
 ### A zip for testers
 
-`make xylem-zip` puts the same tree, with `--games --bundled --cores all`
-(`XYLEM_ZIP_FLAGS`), in one zip for a unit without SSH:
-`build/release/xylem/Leaf-VERSION-xylem-mlp1.zip`, with `SHA256SUMS`. The
-bundled apps come from their own builds, as `--bundled` above says, so build
-them first. Copied
-to the card's LEAF drive, it installs at the unit's next start (Green Genes'
+`make xylem-zip` puts the same tree, with
+`--games --bundled --cores all --emulators all` (`XYLEM_ZIP_FLAGS`), in one
+zip for a unit without SSH: `build/release/xylem/Leaf-VERSION-xylem-mlp1.zip`,
+with `SHA256SUMS`. It carries the apps and standalone emulators a Leaf release
+does, but ssh-server. The bundled apps and the emulators come from their own
+builds, as `--bundled` and `--emulators` above say, so build them first.
+Copied to the card's LEAF drive, it installs at the unit's next start (Green Genes'
 `/usr/sbin/leaf-install`), and a newer zip updates it. `LEAF_RELEASE_VERSION`
 names it (by default the date and commit, as stock's dev zips), and
 `TOOLCHAIN_IMAGE` must be an image ID:
