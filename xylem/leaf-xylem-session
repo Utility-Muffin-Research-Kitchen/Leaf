@@ -22,12 +22,12 @@
 #
 # A minimal port of miniloong-launcher-switcher's device/umrk-leaf-session
 # (environment, generations, crash guard, power handoff, pause on an
-# unverified stop) and device/umrk-power-transition (the storage barrier),
-# which stay stock-only. Not ported: the marker and the hand-off to stock,
-# storage repair and the card pre-arm, SD exec remounts, ADB, the boot
-# animation and pause screens, loong_power and loong_light, the PulseAudio
-# supervisor, Wi-Fi workers, the usbmount lock, the critical-battery rule and
-# forcing power with a held key.
+# unverified stop, the power and pause screens) and
+# device/umrk-power-transition (the storage barrier), which stay stock-only.
+# Not ported: the marker and the hand-off to stock, storage repair and the
+# card pre-arm, SD exec remounts, ADB, the boot animation, loong_power and
+# loong_light, the PulseAudio supervisor, Wi-Fi workers, the usbmount lock,
+# the critical-battery rule and forcing power with a held key.
 #
 # The handshake is Jawaka's (internal/platform/power_request.h): a fresh
 # mode-0700 directory per jawakad generation, holding `ready` ("1\n"), named
@@ -360,6 +360,9 @@ session_start() {
     fi
     echo $$ >"$STATE/session.pid"
     rm -f "$STATE/stop" "$STATE/power-override" "$STATE/power-retry"
+    # A screen a power transition left up, if this session's start follows one
+    # that never reached the kernel.
+    stop_screen
     mkdir -p "${LOG%/*}" 2>/dev/null
     [ ! -f "$LOG" ] || mv -f "$LOG" "$LOG.1" 2>/dev/null
     log_msg "session start: $SDCARD_PATH (pid $$)"
@@ -439,6 +442,66 @@ session_status() {
     fi
 }
 
+# ── Screens ─────────────────────────────────────────────────────────────────
+# What the panel shows once jawakad has gone. Stock's session shows its pauses
+# as loong_transition pictures (show_power_screen); here Jawaka's OSD draws one
+# screen per process, `jawaka-osd --screen NAME` (Jawaka xylem, osd_screen.h):
+# over Weston while it runs, and into the framebuffer, which the kernel puts
+# back on the panel the moment the barrier stops Weston. Before, the end of
+# every power-off showed the OS's boot screen again there.
+#
+#   turning-off, restarting   jawakad is done; storage closes, then the kernel
+#   paused-app                jawakad couldn't prove a game or app stopped
+#   paused-storage            storage wouldn't close; the barrier tries again
+#
+# The last screen stays up through the kernel's call. A screen writes nothing
+# persistent: its log is the power log's, and it reads the card only. The
+# barrier runs with a cleared environment, so the session's is kept for the
+# screens in $STATE/screen.env (tmpfs).
+power_screen() {
+    if [ "$1" = reboot ]; then echo restarting; else echo turning-off; fi
+}
+
+# The screen started last, if it is still that one.
+screen_pid() {
+    spid="$(cat "$STATE/screen.pid" 2>/dev/null)"
+    case "$spid" in ''|*[!0-9]*) return 1 ;; esac
+    [ "$(cat "$PROC/$spid/comm" 2>/dev/null)" = jawaka-osd ] || return 1
+    echo "$spid"
+}
+
+stop_screen() {
+    spid="$(screen_pid)" && kill "$spid" 2>/dev/null
+    rm -f "$STATE/screen.pid" "$STATE/screen.name"
+    return 0
+}
+
+# show_screen NAME: start it, then stop the one before once the new one has
+# had time to draw over it. Nothing again for the screen already up.
+show_screen() {
+    [ "$(cat "$STATE/screen.name" 2>/dev/null)" != "$1" ] || return 0
+    echo "$1" >"$STATE/screen.name"
+    # shellcheck disable=SC1091
+    osd="$([ ! -r "$STATE/screen.env" ] || . "$STATE/screen.env"; echo "${UMRK_BIN_PATH:-}/jawaka-osd")"
+    if [ ! -x "$osd" ]; then
+        say "no screen for $1: $osd is missing"
+        return 0
+    fi
+    old="$(screen_pid)"
+    (
+        # shellcheck disable=SC1091
+        [ ! -r "$STATE/screen.env" ] || . "$STATE/screen.env"
+        exec "$osd" --screen "$1"
+    ) </dev/null &
+    echo "$!" >"$STATE/screen.pid"
+    say "screen: $1 (pid $!)"
+    if [ -n "$old" ]; then
+        sleep .5
+        kill "$old" 2>/dev/null
+    fi
+    return 0
+}
+
 # ── Power handoff ───────────────────────────────────────────────────────────
 # What jawakad could not prove stopped (its `incomplete` record): 0 all gone,
 # 1 something remains, 2 cannot be checked. Nothing here signals anything.
@@ -497,6 +560,7 @@ incomplete_state() {
 # jawakad exited without `complete`. Wait until every recorded item is gone;
 # an operator can go on anyway (stock: a held power key after the pre-arm).
 power_pause() {
+    show_screen paused-app
     power_log "jawakad did not complete its shutdown: $(tr '\n' ' ' <"$1/incomplete" 2>/dev/null)"
     power_log "waiting for the recorded items to stop; to go on anyway: touch $STATE/power-override"
     last=""
@@ -535,11 +599,13 @@ power_transition() {
     exec </dev/null >>"$POWER_LOG" 2>&1
     trap 'exit 1' HUP INT TERM
     power_log "$action requested (reason=${reason:-none}); jawakad exited status=$2"
+    export -p >"$STATE/screen.env" 2>/dev/null
     if [ "$2" -eq 0 ] && [ -f "$3/complete" ]; then
         power_log "jawakad completed its shutdown"
     else
         power_pause "$3"
     fi
+    show_screen "$(power_screen "$action")"
     # A fresh exec of this file with the rootfs's environment: the shell
     # reading it keeps it open, and a copy re-pushed since (the old inode
     # unlinked) would make the read-only remount busy.
@@ -659,6 +725,7 @@ power_barrier() {
         ( close_storage "$1" )
         [ $? -ne 3 ] || exit 1
         power_log "storage not closed (attempt $attempt); retrying in ${BARRIER_RETRY_S}s, or now: touch $STATE/power-retry"
+        show_screen paused-storage
         list_writers | while read -r w; do power_log "writer: $w"; done
         polls=0
         while [ "$polls" -lt $((BARRIER_RETRY_S * 10)) ] && [ ! -e "$STATE/power-retry" ]; do

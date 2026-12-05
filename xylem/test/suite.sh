@@ -30,6 +30,9 @@ has() { grep -q -- "$2" "$1" 2>/dev/null; }
 lacks() { ! grep -q -- "$2" "$1" 2>/dev/null; }
 same() { [ "$1" = "$2" ] || { printf '  got:  %s\n  want: %s\n' "$1" "$2" | tr '\n' '|'; echo; return 1; }; }
 power_events() { grep -E '^(sync|mount|busybox)' "$fx/events" | sed 's/ *$//' | tr '\n' ';'; }
+# The screens started, and where each barrier attempt began, in order. A
+# screen's stop is logged when the fake gets to it, so it is checked apart.
+screen_events() { grep -E '^(screen |sync)' "$fx/events" | sed 's/^sync.*/sync/' | uniq | tr '\n' ';'; }
 start_dir() { awk -v n="$1" '$1 == "start" && $2 == n { print $4 }' "$fx/events"; }
 wait_for() {
     polls=0
@@ -55,7 +58,18 @@ setup() {
     cp "$FAKE" "$l/bin/jawakad"
     printf '#!/bin/sh\nexit 0\n' >"$l/bin/jawaka-launcher"
     cp "$l/bin/jawaka-launcher" "$l/bin/jawaka-menu"
-    chmod +x "$l/bin/jawakad" "$l/bin/jawaka-launcher" "$l/bin/jawaka-menu"
+    # Jawaka's full screens (jawaka-osd --screen NAME): say which, with what
+    # environment, and stay until TERM (10 s at most).
+    cat >"$l/bin/jawaka-osd" <<'EOF'
+#!/bin/sh
+fx="${FIXTURE:?}"
+echo "screen $2" >>"$fx/events"
+env | sort >"$fx/screen-env.$2"
+trap 'echo "screen-stop $2" >>"$fx/events"; exit 0' TERM
+n=0
+while [ "$n" -lt 100 ]; do sleep .1; n=$((n + 1)); done
+EOF
+    chmod +x "$l/bin/jawakad" "$l/bin/jawaka-launcher" "$l/bin/jawaka-menu" "$l/bin/jawaka-osd"
     printf '100.00 50.00\n' >"$fx/uptime"
     cat >"$fx/mountinfo" <<'EOF'
 18 1 179:2 / / rw,relatime - ext4 /dev/root rw
@@ -167,6 +181,12 @@ check "with the session's environment cleared" has "$fx/barrier-env" '^FIXTURE=$
 check "the session log on the root says why" has "$LOGF" 'power: poweroff requested (reason=power-button, status=0)'
 check "the tmpfs power log" has "$STATE/power.log" 'jawakad completed its shutdown'
 check "the kernel log" has "$fx/kmsg" 'filesystems closed; poweroff'
+check "Turning off, from jawakad's exit through the kernel's call" \
+    same "$(screen_events)" "screen turning-off;sync;"
+check "the screen has the session's environment" has "$fx/screen-env.turning-off" '^WAYLAND_DISPLAY=wayland-1$'
+check "its language source" has "$fx/screen-env.turning-off" "^UMRK_INTERNAL_DATA_PATH=$fx/root/.umrk/mlp1\$"
+check "its screen size" has "$fx/screen-env.turning-off" '^CAT_WINDOW_WIDTH=960$'
+check "the screen's start is in the power log" has "$STATE/power.log" 'screen: turning-off (pid [0-9]'
 
 # ── A clean restart, then a reboot ──────────────────────────────────────────
 setup reboot
@@ -180,6 +200,7 @@ check "each generation gets its own directory" [ "$(start_dir 1)" != "$(start_di
 check "the old generation's directory is gone" [ ! -e "$(start_dir 1)" ]
 check "the reboot closes storage" same "$(power_events)" "$(closed reboot)"
 check "the stubs saw nothing writable at power" lacks "$fx/events" ASSERT
+check "Restarting, for a reboot" same "$(screen_events)" "screen restarting;sync;"
 
 # ── The crash guard ─────────────────────────────────────────────────────────
 setup crash-guard
@@ -192,6 +213,7 @@ check "the guard says so" has "$LOGF" 'crash guard: 3 crashes in 120s; the sessi
 check "and in the kernel log" has "$fx/kmsg" 'crash guard tripped'
 check "no power action" same "$(power_events)" ""
 check "the session's pid file is gone" [ ! -e "$STATE/session.pid" ]
+check "no screen without a power request" same "$(screen_events)" ""
 
 setup crash-spread
 printf 'crash+61\ncrash+61\ncrash+61\ncrash+61\npoweroff\n' >"$fx/plan"
@@ -215,6 +237,10 @@ check "the barrier waits for the recorded game" lacks "$fx/events" ASSERT
 check "the pause reads the record" has "$STATE/power.log" 'did not complete its shutdown: reason=game-child'
 check "it goes on once the game is gone" has "$STATE/power.log" 'every recorded item is gone; continuing'
 check "then the power-off" same "$(power_events)" "$(closed poweroff)"
+check "the pause says an app didn't close, then Turning off replaces it" \
+    same "$(screen_events)" "screen paused-app;screen turning-off;sync;"
+check "the pause's screen is stopped" wait_for "$fx/events" '^screen-stop paused-app' 5
+check "Turning off is not" lacks "$fx/events" '^screen-stop turning-off'
 
 # ── jawakad died after its request: wait for the operator ───────────────────
 setup request-crash
@@ -228,6 +254,9 @@ check "no barrier without the override" same "$(power_events)" ""
 wait "$spid"
 check "the override goes on" has "$STATE/power.log" 'override: continuing past an unverified stop'
 check "then the reboot" same "$(power_events)" "$(closed reboot)"
+check "the pause's screen, then Restarting" \
+    same "$(screen_events)" "screen paused-app;screen restarting;sync;"
+check "the pause's screen is stopped" wait_for "$fx/events" '^screen-stop paused-app' 5
 
 # ── The root is busy once: log the writers, retry ───────────────────────────
 setup busy-root
@@ -257,6 +286,11 @@ check "a read-only descriptor is not" lacks "$STATE/power.log" 'read-only.png'
 check "a tmpfs descriptor is not" lacks "$STATE/power.log" 'weston.log'
 check "the retry closes storage" same "$(power_events)" \
     "sync;mount -o remount,ro /boot;mount -o remount,ro /;$(closed poweroff)"
+check "a failed attempt shows the storage pause" \
+    same "$(screen_events)" "screen turning-off;sync;screen paused-storage;sync;"
+check "started from the barrier with the session's environment" \
+    has "$fx/screen-env.paused-storage" '^WAYLAND_DISPLAY=wayland-1$'
+check "while the barrier's own stays clear" has "$fx/barrier-env" '^FIXTURE=$'
 
 # ── Processes stopped before the barrier ────────────────────────────────────
 setup power-stop
@@ -273,6 +307,28 @@ check "it was gone before the barrier" lacks "$fx/events" ASSERT
 check "then the power-off" same "$(power_events)" "$(closed poweroff)"
 kill "$wpid" 2>/dev/null
 wait "$wpid" 2>/dev/null
+
+# ── Screens: none in the payload; one left over ────────────────────────────
+setup no-screen
+echo poweroff >"$fx/plan"
+rm -f "$l/bin/jawaka-osd"
+session start
+check "without jawaka-osd the power log says so" \
+    has "$STATE/power.log" "no screen for turning-off: $l/bin/jawaka-osd is missing"
+check "and the power-off goes on" same "$(power_events)" "$(closed poweroff)"
+
+setup leftover-screen
+printf 'clean\nexit-to-stock\n' >"$fx/plan"
+mkdir -p "$STATE"
+FIXTURE="$fx" "$l/bin/jawaka-osd" --screen turning-off &
+opid=$!
+echo "$opid" >"$STATE/screen.pid"
+echo turning-off >"$STATE/screen.name"
+check "the left-over screen runs" wait_for "$fx/events" '^screen turning-off' 10
+session start
+check "a new session stops it" wait_for "$fx/events" '^screen-stop turning-off' 10
+check "and forgets it" [ ! -e "$STATE/screen.name" ]
+wait "$opid" 2>/dev/null
 
 # ── stop and status ─────────────────────────────────────────────────────────
 setup stop
