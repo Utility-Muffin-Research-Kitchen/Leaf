@@ -193,12 +193,13 @@ xylem-stage:
 		LEAF_WORKSPACE_DIR="$(WORKSPACE_DIR)" sh xylem/stage-xylem.sh \
 		--platform "$(XYLEM_PLATFORM)" $(XYLEM_STAGE_FLAGS) "$(XYLEM_HOST)"
 
-# The same tree as one zip for a unit's LEAF drive, with RetroArch, every core
-# and the bundled apps (xylem/make-xylem-zip.sh; the apps' builds as
-# stage-xylem.sh --bundled takes them, under XYLEM_PAKS_WORKSPACE):
-# build/release/xylem/Leaf-VERSION-xylem-BOARD.zip. TOOLCHAIN_IMAGE must be an
-# image ID (sha256:...).
-XYLEM_ZIP_FLAGS ?= --games --bundled --cores all
+# The same tree as one zip for a unit's LEAF drive, with RetroArch, every core,
+# the bundled apps and the standalone emulators, as a Leaf release has them
+# (xylem/make-xylem-zip.sh; the apps' builds as stage-xylem.sh --bundled takes
+# them, under XYLEM_PAKS_WORKSPACE, and the emulators' packages as
+# --emulators does): build/release/xylem/Leaf-VERSION-xylem-BOARD.zip.
+# TOOLCHAIN_IMAGE must be an image ID (sha256:...).
+XYLEM_ZIP_FLAGS ?= --games --bundled --cores all --emulators all
 xylem-zip:
 	@JAWAKA_DIR="$(JAWAKA_DIR)" CATASTROPHE_DIR="$(CATASTROPHE_DIR)" \
 		LAUNCHER_SWITCHER_DIR="$(LAUNCHER_SWITCHER_DIR)" TOOLCHAIN_IMAGE="$(TOOLCHAIN_IMAGE)" \
