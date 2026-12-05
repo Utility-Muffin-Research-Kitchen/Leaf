@@ -3,7 +3,7 @@
 # it to the card of a unit over SSH, where the OS starts it. With --games, also
 # what starting a game needs: RetroArch, cores, and a standalone emulator.
 #
-#   xylem/stage-xylem.sh [--platform mlp1|rgdsplus] [--games]
+#   xylem/stage-xylem.sh [--platform mlp1|rgdsplus] [--games] [--bundled]
 #                        [--cores "LIST"|all] [--emulators "LIST"|all]
 #                        [--pak DIR]...
 #                        [--no-build] [--no-wait] [--assemble-only] [HOST]
@@ -20,6 +20,10 @@
 #
 #   .system/leaf/platforms/PLATFORM/launcher/leaf-xylem-session  the entry point
 #   .system/leaf/platforms/PLATFORM/launcher/board   its board file
+#   .system/leaf/platforms/PLATFORM/launcher/env.sh  the runtime path contract
+#                                                 paks and hooks source
+#                                                 (xylem/env.sh, the session's
+#                                                 values, with the board's id)
 #   .system/leaf/platforms/PLATFORM/launcher/bin/    jawakad and the others
 #   .system/leaf/platforms/PLATFORM/launcher/res/    themes, icons, sounds,
 #                                                 certs, fonts, Catastrophe's
@@ -58,7 +62,15 @@
 # launch scripts draw as Wayland clients when the session says
 # LEAF_DISPLAY_SERVER=wayland (umrk-workspace plans/xylem/standalone-emulators.md).
 #
-# plus each --pak DIR (a built .pak folder) at Apps/PLATFORM/. A game's recording
+# plus each --pak DIR (a built .pak folder) at Apps/PLATFORM/. --bundled adds
+# the paks a Leaf release bundles (stock's STAGE_APPS but ssh-server, which
+# waits for the OS's own Dropbear): Central Scrutinizer, Thing-File, Fugazi and
+# Joe's Calibrage, from their builds where scripts/app-package-policy.sh says
+# (each repo's build/mlp1/package, under XYLEM_PAKS_WORKSPACE, by default the
+# workspace). It builds none of them. The Catastrophe paks must be built against
+# Catastrophe's xylem branch, whose raw button map for the Leaf Gamepad they
+# need (without it SDL maps the pad by position, A and B swapped); the script
+# refuses one built without it. A game's recording
 # isn't staged: it encodes with Rockchip's MPP, which mainline doesn't have.
 # The binaries in --games are built with the MLP1 (stock) toolchain, whose
 # Cortex-A55 code every board here runs, and the script checks on the unit that
@@ -86,6 +98,7 @@ build=1
 wait=1
 send=1
 games=0
+bundled=0
 emulators=
 paks=
 host=
@@ -94,6 +107,7 @@ while [ $# -gt 0 ]; do
 	case $1 in
 	--platform) PLATFORM=${2:?--platform needs a board}; shift ;;
 	--games) games=1 ;;
+	--bundled) bundled=1 ;;
 	--cores) games=1; CORES=${2:?--cores needs a list}; shift ;;
 	--emulators) emulators=${2:?--emulators needs a list}; shift ;;
 	--pak) [ -f "${2:-}/pak.json" ] || { echo "stage-xylem: no pak.json in ${2:-}" >&2; exit 2; }
@@ -144,6 +158,10 @@ PPSSPP_PACKAGE=${PPSSPP_PACKAGE:-$PPSSPP_SPRUCE_DIR/output/mlp1/ppsspp}
 RA_OUT=$RETROARCH_BUILDS_DIR/output/mlp1
 CORES_OUT=$CORES_SPRUCE_DIR/output/mlp1
 CORES=${CORES:-snes9x pcsx_rearmed}
+# --bundled: the repos, and those of them drawn with Catastrophe
+PAKS_WORKSPACE=${XYLEM_PAKS_WORKSPACE:-$workspace}
+BUNDLED_APPS="CentralScrutinizer Thing-File Fugazi joes-calibrage"
+BUNDLED_CATASTROPHE_APPS="CentralScrutinizer Fugazi joes-calibrage"
 # --emulators: stage/common.mk's checkouts and stage/mlp1.mk's packages
 STANDALONE_EMULATORS="mupen64plus flycast drastic fun-drastic yabasanshiro"
 MLP1_MUPEN64PLUS_PACKAGE=${MLP1_MUPEN64PLUS_PACKAGE:-${N64_STANDALONE_DIR:-$workspace/N64-standalone}/output/mlp1/mupen64plus}
@@ -218,6 +236,25 @@ if [ "$send" = 1 ]; then
 	# Never under someone's game: Leaf's stop would end it
 	running=$(ssh_ "pidof retroarch PPSSPPSDL flycast drastic drastic64 mupen64plus yabasanshiro 2> /dev/null; true")
 	[ -z "$running" ] || die "a game runs on $host (pid $running): quit it first"
+fi
+
+# ── Bundled paks ────────────────────────────────────────────────────────────
+if [ "$bundled" = 1 ]; then
+	for app in $BUNDLED_APPS; do
+		dir=$(bash -c '. "$1" && leaf_app_policy "$2" "$3" mlp1 && printf "%s\n" "$package_dir"' \
+			sh "$leaf/scripts/app-package-policy.sh" "$app" "$PAKS_WORKSPACE") ||
+			die "no package policy for $app"
+		[ -f "$dir/pak.json" ] ||
+			die "no build of $app at $dir (make -C $PAKS_WORKSPACE/$app package-platform PLATFORM=mlp1, against Catastrophe xylem)"
+		case " $BUNDLED_CATASTROPHE_APPS " in
+		*" $app "*)
+			grep -q -a 'Leaf Gamepad' "$dir"/bin/* 2> /dev/null ||
+				die "$app at $dir was built without the Leaf Gamepad's raw map: build it against Catastrophe's xylem branch"
+			;;
+		esac
+		paks="$paks$dir
+"
+	done
 fi
 
 # ── Build ───────────────────────────────────────────────────────────────────
@@ -363,7 +400,9 @@ echo "$paks" | while read -r d; do
 done
 cp -f "$leaf/xylem/leaf-xylem-session" "$launcher/leaf-xylem-session"
 cp -f "$board" "$launcher/board"
+sed "s/@PLATFORM@/$PLATFORM/" "$leaf/xylem/env.sh" > "$launcher/env.sh"
 chmod 755 "$launcher/leaf-xylem-session"
+chmod 644 "$launcher/env.sh"
 {
 	echo "Leaf's launcher for xylem ($PLATFORM), staged $(date -u +%Y-%m-%dT%H:%MZ)"
 	echo "leaf $(git -C "$leaf" rev-parse --short HEAD 2>/dev/null || echo unknown)"
@@ -403,8 +442,10 @@ for f in "$platform_dir"/*; do
 	*) stale="$stale $rel/${f##*/}" ;;
 	esac
 done
+# A pak's folder name can hold spaces and quotes (Joe's Calibrage.pak), and
+# the list goes through the unit's shell, so each one is quoted for it
 for f in "$pkg/Apps/$PLATFORM"/*.pak; do
-	[ ! -d "$f" ] || stale="$stale Apps/$PLATFORM/${f##*/}"
+	[ ! -d "$f" ] || stale="$stale '$(printf '%s' "Apps/$PLATFORM/${f##*/}" | sed "s/'/'\\\\''/g")'"
 done
 say "copying to $host:$CARD"
 t0=$(date +%s)

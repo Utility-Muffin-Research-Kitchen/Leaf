@@ -143,7 +143,10 @@ By default the payload is the launcher: the Jawaka binaries under their own
 names, `res/`, the switcher's `device/mlp1` defaults without the boot
 animation, `xylem/overlay` over them (the Leaf Gamepad's RetroArch autoconfig),
 compiled translations, `platform.d`, the bundled themes in `Themes/`, and empty
-public folders. The RG DS Plus gets the catalog and RetroArch's defaults out of
+public folders. It also carries `launcher/env.sh`, the runtime path contract
+that paks and hooks source (`xylem/env.sh`): stock's variables with the values
+the session gives `jawakad`, so a pak sees the same paths, second card and
+display whether the launcher started it or you did over SSH. The RG DS Plus gets the catalog and RetroArch's defaults out of
 `device/mlp1`, under its own platform id (`xylem/platform-defaults.py`), and
 none of the rest, which is stock LoongOS's. The assembled tree is in
 `build/stage/mlp1-xylem/package` (or `rgdsplus-xylem`); `--assemble-only` stops
@@ -163,6 +166,13 @@ make xylem-stage XYLEM_STAGE_FLAGS='--games --cores "snes9x pcsx_rearmed"'
   (`PPSSPP_PACKAGE` points at the package);
 - `--pak DIR` puts a built pak folder in the platform's `Apps` folder, for
   example a content pak.
+- `--bundled` adds the paks a Leaf release bundles: Central Scrutinizer,
+  Thing-File, Fugazi and Joe's Calibrage (ssh-server waits for the OS's own
+  Dropbear). It takes each one from its repo's build (`build/mlp1/package`,
+  under `XYLEM_PAKS_WORKSPACE`, by default the workspace) and builds none of
+  them. Build the Catastrophe paks against Catastrophe's `xylem` branch: it
+  keeps the Leaf Gamepad on its raw button map, without which A and B come out
+  swapped, and the script refuses a pak built without it.
 
 `--emulators "LIST"` stages standalone emulators (`mupen64plus`, `flycast`,
 `drastic`, `fun-drastic`, `yabasanshiro`, or `all`), each from its stock MLP1
