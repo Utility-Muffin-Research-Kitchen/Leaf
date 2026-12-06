@@ -141,10 +141,10 @@ The SSH key comes from `LEAF_XYLEM_SSH_KEY` (or `GG_SSH_KEY`). The script:
 
 By default the payload is the launcher: the Jawaka binaries under their own
 names, `res/`, the switcher's `device/mlp1` defaults without the boot
-animation, `xylem/overlay` over them (the Leaf Gamepad's RetroArch autoconfig),
-compiled translations, `platform.d`, the bundled themes in `Themes/`, and empty
-public folders. It also carries `launcher/env.sh`, the runtime path contract
-that paks and hooks source (`xylem/env.sh`): stock's variables with the values
+animation, `xylem/overlay` over them (the Ports runner and the Leaf Gamepad's
+RetroArch autoconfig), compiled translations, `platform.d`, the bundled themes
+in `Themes/`, and empty public folders. It also carries `launcher/env.sh`, the
+runtime path contract that paks and hooks source (`xylem/env.sh`): stock's variables with the values
 the session gives `jawakad`, so a pak sees the same paths, second card and
 display whether the launcher started it or you did over SSH. The RG DS Plus gets the catalog and RetroArch's defaults out of
 `device/mlp1`, under its own platform id (`xylem/platform-defaults.py`), and
@@ -173,6 +173,16 @@ make xylem-stage XYLEM_STAGE_FLAGS='--games --cores "snes9x pcsx_rearmed"'
   them. Build the Catastrophe paks against Catastrophe's `xylem` branch: it
   keeps the Leaf Gamepad on its raw button map, without which A and B come out
   swapped, and the script refuses a pak built without it.
+
+For lab staging, `XYLEM_STAGE_FLAGS=--portmaster` puts your prebuilt xylem
+`PortMaster.pak` in `Apps/<platform>/`. Units get PortMaster from Pak Rat, so
+staging refuses to replace a `PortMaster.pak` that Pak Rat installed: uninstall
+it in Pak Rat first. Staging takes the pak from
+`PortMaster-xylem/build/<platform>/package/` under `XYLEM_PAKS_WORKSPACE`
+(the workspace by default), and `PORTMASTER_XYLEM_DIR` points at another
+`PortMaster-xylem` checkout. Build it against Catastrophe's `xylem` branch, as
+`--bundled` asks of its paks. On both boards, the Ports runner uses the image's
+PortMaster runtime if it's available and the pak isn't installed.
 
 `--emulators "LIST"` stages standalone emulators (`mupen64plus`, `flycast`,
 `drastic`, `fun-drastic`, `yabasanshiro`, or `all`), each from its stock MLP1
@@ -212,6 +222,9 @@ make xylem-zip LEAF_RELEASE_VERSION=0.15.0-xylem.1 \
   TOOLCHAIN_IMAGE=sha256:66aac16fb8b07e663c9b4d66970f272df195a6eba98dfad8286eabbaa617faf9 \
   JAWAKA_DIR=../.worktrees/jawaka-xylem CATASTROPHE_DIR=../.worktrees/catastrophe-xylem
 ```
+
+The zip leaves PortMaster out and refuses `--portmaster`: units get it from
+Pak Rat (`org.umrk.portmaster-xylem`).
 
 `xylem/make-xylem-zip.sh` adds `launcher/xylem-release` (its version, build
 time and board, which the installer reads) and refuses a zip the OS's BusyBox
@@ -257,7 +270,9 @@ The handshake test needs Docker and the Jawaka sibling. It runs the session
 against a fake `jawakad` that writes the handoff with Jawaka's own
 `power_request.h`, with `sync`, `mount` and `busybox` stubbed, and checks the
 session's environment on both boards. It also checks the defaults that the RG DS
-Plus gets:
+Plus gets, how the Ports runner launches a port, what `--portmaster` puts in
+the staged payload for each board, and when it refuses (in a zip, a pak without
+the raw map, a `PortMaster.pak` Pak Rat owns):
 
 ```sh
 make xylem-session-test

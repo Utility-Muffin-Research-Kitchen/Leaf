@@ -79,6 +79,7 @@ help:
 	@echo "                                            build the OS=xylem launcher payload and copy it to a unit's card"
 	@echo "  make xylem-zip TOOLCHAIN_IMAGE=sha256:... [LEAF_RELEASE_VERSION=...]"
 	@echo "                                            the same payload, with games, as a zip for a unit's LEAF drive"
+	@echo "    Add --portmaster to XYLEM_STAGE_FLAGS to lab-stage a prebuilt PortMaster.pak (xylem-zip refuses it)"
 	@echo "  make adb-enable-marker                    enable Leaf launcher marker"
 	@echo "  make adb-disable-marker                   disable Leaf launcher marker"
 	@echo "  make adb-tail-logs                        tail launcher logs"
@@ -179,7 +180,7 @@ XYLEM_TEST_IMAGES ?= busybox:1.36.1
 
 xylem-session-test:
 	@python3 xylem/test/platform-defaults-test.py
-	@JAWAKA_DIR="$(WORKSPACE_DIR)/Jawaka" XYLEM_TEST_IMAGES="$(XYLEM_TEST_IMAGES)" sh xylem/test/run.sh
+	@JAWAKA_DIR="$(JAWAKA_DIR)" XYLEM_TEST_IMAGES="$(XYLEM_TEST_IMAGES)" sh xylem/test/run.sh
 
 # The board: mlp1 or rgdsplus (xylem/boards), with Green Genes' unit of it
 XYLEM_PLATFORM ?= mlp1
@@ -190,7 +191,8 @@ XYLEM_HOST ?= $(shell sed -n 's/^LAB_HOST=//p' "xylem/boards/$(XYLEM_PLATFORM)" 
 xylem-stage:
 	@JAWAKA_DIR="$(JAWAKA_DIR)" CATASTROPHE_DIR="$(CATASTROPHE_DIR)" \
 		LAUNCHER_SWITCHER_DIR="$(LAUNCHER_SWITCHER_DIR)" TOOLCHAIN_IMAGE="$(TOOLCHAIN_IMAGE)" \
-		LEAF_WORKSPACE_DIR="$(WORKSPACE_DIR)" sh xylem/stage-xylem.sh \
+		LEAF_WORKSPACE_DIR="$(WORKSPACE_DIR)" PORTMASTER_XYLEM_DIR="$(PORTMASTER_XYLEM_DIR)" \
+		sh xylem/stage-xylem.sh \
 		--platform "$(XYLEM_PLATFORM)" $(XYLEM_STAGE_FLAGS) "$(XYLEM_HOST)"
 
 # The same tree as one zip for a unit's LEAF drive, with RetroArch, every core,
@@ -204,6 +206,7 @@ xylem-zip:
 	@JAWAKA_DIR="$(JAWAKA_DIR)" CATASTROPHE_DIR="$(CATASTROPHE_DIR)" \
 		LAUNCHER_SWITCHER_DIR="$(LAUNCHER_SWITCHER_DIR)" TOOLCHAIN_IMAGE="$(TOOLCHAIN_IMAGE)" \
 		LEAF_WORKSPACE_DIR="$(WORKSPACE_DIR)" LEAF_RELEASE_VERSION="$(LEAF_RELEASE_VERSION)" \
+		PORTMASTER_XYLEM_DIR="$(PORTMASTER_XYLEM_DIR)" \
 		sh xylem/make-xylem-zip.sh --platform "$(XYLEM_PLATFORM)" $(XYLEM_ZIP_FLAGS)
 
 adb-enable-marker:
