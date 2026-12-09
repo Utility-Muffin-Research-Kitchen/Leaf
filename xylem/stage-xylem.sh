@@ -167,6 +167,8 @@ platform_dir=$pkg/.system/leaf/platforms/$PLATFORM
 launcher=$platform_dir/launcher
 BINS="jawakad jawaka-launcher jawaka-menu jawaka-osd jawaka-platformctl jawaka-inhibitctl jawaka-retroarchctl jawaka-retroarch-runner jawaka-update-runner"
 [ "$LED_RING" = 0 ] || BINS="$BINS jawaka-ledd"
+# The program that draws on a second screen, only for a board that has one
+[ "${SECOND_SCREEN:-0}" = 0 ] || BINS="$BINS jawaka-second-screen"
 PUBLIC_DIRS="Roms Images Videos Apps BIOS Saves States Cheats Themes"
 # --games
 RETROARCH_BUILDS_DIR=${RETROARCH_BUILDS_DIR:-$workspace/retroarch-builds}
