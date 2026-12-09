@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Make a payload's defaults another board's.
 
-The catalog (defaults/systems.json and cores.json) and the manifest are the
-MLP1's, from miniloong-launcher-switcher's device/mlp1. The other boards run the
-same binaries from the same layout, so theirs are the same files under their own
+The catalog (defaults/systems.json and cores.json) is the MLP1's, from Leaf's
+config/retroarch/mlp1, and the manifest is the MLP1's, from
+miniloong-launcher-switcher's device/mlp1. The other boards run the same
+binaries from the same layout, so theirs are the same files under their own
 platform id, which Jawaka checks before it reads them.
 
   platform-defaults.py PLATFORM PLATFORM_DIR
