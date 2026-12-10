@@ -674,6 +674,36 @@ env FIXTURE="$fx" TMPDIR="$fx/tmp" LEAF_XYLEM_RUN_DIR="$fx/run" \
     timeout 60 /bin/sh "$l/leaf-xylem-session" start
 check "the OS's ready file is passed on to jawakad" has "$fx/env.1" "^LEAF_XYLEM_READY_FILE=$fx/run/ready\$"
 
+# ── Zone files for an OS without tzdata ────────────────────────────────────
+setup zoneinfo
+mkdir -p "$l/zoneinfo/Europe" "$fx/os-zoneinfo"
+: >"$l/zoneinfo/Europe/Paris"
+export LEAF_XYLEM_OS_ZONEINFO="$fx/no-os-zoneinfo"
+echo exit-to-stock >"$fx/plan"
+session start
+check "no tzdata in the OS: TZDIR is Leaf's zone files" has "$fx/env.1" "^TZDIR=$l/zoneinfo\$"
+export LEAF_XYLEM_OS_ZONEINFO="$fx/os-zoneinfo"
+echo exit-to-stock >"$fx/plan"
+session start
+check "the OS's tzdata wins" lacks "$fx/env.2" '^TZDIR='
+export LEAF_XYLEM_OS_ZONEINFO="$fx/no-os-zoneinfo" TZDIR=/elsewhere
+echo exit-to-stock >"$fx/plan"
+session start
+unset TZDIR
+check "a TZDIR already set wins" has "$fx/env.3" '^TZDIR=/elsewhere$'
+sed "s/@PLATFORM@/mlp1/" "${SESSION%/*}/env.sh" >"$l/env.sh"
+check "env.sh agrees: Leaf's zone files without the OS's" same \
+    "$(env -i PATH="$PATH" SDCARD_PATH="$fx/root" PLATFORM=mlp1 LEAF_XYLEM_OS_ZONEINFO="$fx/no-os-zoneinfo" \
+        /bin/sh -c '. "$1" && echo "${TZDIR:-none}"' sh "$l/env.sh")" "$l/zoneinfo"
+check "env.sh agrees: the OS's tzdata wins" same \
+    "$(env -i PATH="$PATH" SDCARD_PATH="$fx/root" PLATFORM=mlp1 LEAF_XYLEM_OS_ZONEINFO="$fx/os-zoneinfo" \
+        /bin/sh -c '. "$1" && echo "${TZDIR:-none}"' sh "$l/env.sh")" none
+rm -rf "$l/zoneinfo"
+echo exit-to-stock >"$fx/plan"
+session start
+check "no zone files in the payload: no TZDIR" lacks "$fx/env.4" '^TZDIR='
+unset LEAF_XYLEM_OS_ZONEINFO
+
 # ── launcher/env.sh agrees with the session ────────────────────────────────
 # What paks source (xylem/env.sh, as stage-xylem.sh stages it), given only
 # what a pak needs to find it, sets every variable it shares with jawakad's
@@ -715,36 +745,6 @@ for p in mlp1 rgdsplus; do
     check "an explicit value wins ($p)" same \
         "$(env -i PATH="$PATH" ROMS_PATH=/x /bin/sh -c '. "$1" && echo "$ROMS_PATH"' sh "$l/env.sh")" /x
 done
-
-# ── Zone files for an OS without tzdata ────────────────────────────────────
-setup zoneinfo
-mkdir -p "$l/zoneinfo/Europe" "$fx/os-zoneinfo"
-: >"$l/zoneinfo/Europe/Paris"
-export LEAF_XYLEM_OS_ZONEINFO="$fx/no-os-zoneinfo"
-echo exit-to-stock >"$fx/plan"
-session start
-check "no tzdata in the OS: TZDIR is Leaf's zone files" has "$fx/env.1" "^TZDIR=$l/zoneinfo\$"
-export LEAF_XYLEM_OS_ZONEINFO="$fx/os-zoneinfo"
-echo exit-to-stock >"$fx/plan"
-session start
-check "the OS's tzdata wins" lacks "$fx/env.2" '^TZDIR='
-export LEAF_XYLEM_OS_ZONEINFO="$fx/no-os-zoneinfo" TZDIR=/elsewhere
-echo exit-to-stock >"$fx/plan"
-session start
-unset TZDIR
-check "a TZDIR already set wins" has "$fx/env.3" '^TZDIR=/elsewhere$'
-sed "s/@PLATFORM@/mlp1/" "${SESSION%/*}/env.sh" >"$l/env.sh"
-check "env.sh agrees: Leaf's zone files without the OS's" same \
-    "$(env -i PATH="$PATH" SDCARD_PATH="$fx/root" PLATFORM=mlp1 LEAF_XYLEM_OS_ZONEINFO="$fx/no-os-zoneinfo" \
-        /bin/sh -c '. "$1" && echo "${TZDIR:-none}"' sh "$l/env.sh")" "$l/zoneinfo"
-check "env.sh agrees: the OS's tzdata wins" same \
-    "$(env -i PATH="$PATH" SDCARD_PATH="$fx/root" PLATFORM=mlp1 LEAF_XYLEM_OS_ZONEINFO="$fx/os-zoneinfo" \
-        /bin/sh -c '. "$1" && echo "${TZDIR:-none}"' sh "$l/env.sh")" none
-rm -rf "$l/zoneinfo"
-echo exit-to-stock >"$fx/plan"
-session start
-check "no zone files in the payload: no TZDIR" lacks "$fx/env.4" '^TZDIR='
-unset LEAF_XYLEM_OS_ZONEINFO
 
 # Anywhere else, the card is xylem's games partition
 setup elsewhere
