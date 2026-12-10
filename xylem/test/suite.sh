@@ -182,6 +182,28 @@ EOF
         check "stages PortMaster for the selected board ($p)" [ -f "$pkg/Apps/$p/PortMaster.pak/pak.json" ]
         check "stages PortMaster's entry point ($p)" cmp -s "$pkg/Apps/$p/PortMaster.pak/launch-port.sh" "$pak/launch-port.sh"
     done
+    zi="$leaf/build/stage/mlp1-xylem/package/.system/leaf/platforms/mlp1/launcher/zoneinfo"
+    check "stages Leaf's zone files" cmp -s "$zi/Europe/Paris" "$leaf/xylem/zoneinfo/Europe/Paris"
+    check "with where they came from" cmp -s "$zi/SOURCE" "$leaf/xylem/zoneinfo/SOURCE"
+    check "every zone of today's list in the repo" same \
+        "$(cd "$leaf/xylem/zoneinfo" && find . -type f ! -name SOURCE | wc -l | tr -d ' ')" 40
+    # Jawaka's Time Zone list, as its rows read; then a zone the payload lacks
+    mkdir -p "$JAWAKA_DIR/internal/settings"
+    cat >"$JAWAKA_DIR/internal/settings/timezones.c" <<'EOF'
+const jw_timezone_entry kJawakaTimeZones[] = {
+    { "Baker Island",        "Etc/GMT+12",          "UTC-12"    },
+    { "Central Europe",      "Europe/Paris",        "UTC+1"     },
+};
+EOF
+    check "the list reader reads Jawaka's rows" same \
+        "$(sh "$leaf/xylem/zoneinfo-list.sh" "$JAWAKA_DIR/internal/settings/timezones.c" | tr '\n' ' ')" "Etc/GMT+12 Europe/Paris "
+    sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform mlp1 >"$fx/zones.log" 2>&1
+    check "assembles when every listed zone is there" [ "$?" -eq 0 ]
+    sed -i 's|"Europe/Paris"|"Asia/Tehran"|' "$JAWAKA_DIR/internal/settings/timezones.c"
+    sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform mlp1 >"$fx/zones.log" 2>&1
+    check "refuses a payload without a zone the list offers" [ "$?" -ne 0 ]
+    check "names the zone" has "$fx/zones.log" 'no Asia/Tehran'
+    rm -rf "$JAWAKA_DIR/internal"
     sh "$leaf/xylem/make-xylem-zip.sh" --platform rgdsplus --portmaster >"$fx/zip.log" 2>&1
     check "the zip refuses --portmaster" [ "$?" -eq 2 ]
     check "the zip says PortMaster comes from Pak Rat" has "$fx/zip.log" 'Pak Rat'
@@ -693,6 +715,36 @@ for p in mlp1 rgdsplus; do
     check "an explicit value wins ($p)" same \
         "$(env -i PATH="$PATH" ROMS_PATH=/x /bin/sh -c '. "$1" && echo "$ROMS_PATH"' sh "$l/env.sh")" /x
 done
+
+# ── Zone files for an OS without tzdata ────────────────────────────────────
+setup zoneinfo
+mkdir -p "$l/zoneinfo/Europe" "$fx/os-zoneinfo"
+: >"$l/zoneinfo/Europe/Paris"
+export LEAF_XYLEM_OS_ZONEINFO="$fx/no-os-zoneinfo"
+echo exit-to-stock >"$fx/plan"
+session start
+check "no tzdata in the OS: TZDIR is Leaf's zone files" has "$fx/env.1" "^TZDIR=$l/zoneinfo\$"
+export LEAF_XYLEM_OS_ZONEINFO="$fx/os-zoneinfo"
+echo exit-to-stock >"$fx/plan"
+session start
+check "the OS's tzdata wins" lacks "$fx/env.2" '^TZDIR='
+export LEAF_XYLEM_OS_ZONEINFO="$fx/no-os-zoneinfo" TZDIR=/elsewhere
+echo exit-to-stock >"$fx/plan"
+session start
+unset TZDIR
+check "a TZDIR already set wins" has "$fx/env.3" '^TZDIR=/elsewhere$'
+sed "s/@PLATFORM@/mlp1/" "${SESSION%/*}/env.sh" >"$l/env.sh"
+check "env.sh agrees: Leaf's zone files without the OS's" same \
+    "$(env -i PATH="$PATH" SDCARD_PATH="$fx/root" PLATFORM=mlp1 LEAF_XYLEM_OS_ZONEINFO="$fx/no-os-zoneinfo" \
+        /bin/sh -c '. "$1" && echo "${TZDIR:-none}"' sh "$l/env.sh")" "$l/zoneinfo"
+check "env.sh agrees: the OS's tzdata wins" same \
+    "$(env -i PATH="$PATH" SDCARD_PATH="$fx/root" PLATFORM=mlp1 LEAF_XYLEM_OS_ZONEINFO="$fx/os-zoneinfo" \
+        /bin/sh -c '. "$1" && echo "${TZDIR:-none}"' sh "$l/env.sh")" none
+rm -rf "$l/zoneinfo"
+echo exit-to-stock >"$fx/plan"
+session start
+check "no zone files in the payload: no TZDIR" lacks "$fx/env.4" '^TZDIR='
+unset LEAF_XYLEM_OS_ZONEINFO
 
 # Anywhere else, the card is xylem's games partition
 setup elsewhere
