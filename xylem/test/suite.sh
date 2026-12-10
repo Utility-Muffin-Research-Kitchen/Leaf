@@ -207,6 +207,31 @@ EOF
     sh "$leaf/xylem/make-xylem-zip.sh" --platform rgdsplus --portmaster >"$fx/zip.log" 2>&1
     check "the zip refuses --portmaster" [ "$?" -eq 2 ]
     check "the zip says PortMaster comes from Pak Rat" has "$fx/zip.log" 'Pak Rat'
+    # The zip's version: LEAF_RELEASE_VERSION, else the newest release tag the
+    # commit contains, and only a version release.json's readers parse
+    vrepo="$fx/version-repo"
+    mkdir -p "$vrepo/xylem"
+    cp "$leaf/xylem/make-xylem-zip.sh" "$vrepo/xylem/"
+    vgit() { git -C "$vrepo" -c user.name=test -c user.email=test@example.invalid "$@"; }
+    vgit init -q
+    vgit commit -q --allow-empty -m one
+    sh "$vrepo/xylem/make-xylem-zip.sh" --print-version >"$fx/version.log" 2>&1
+    check "no release tag in the history: refused" [ "$?" -ne 0 ]
+    check "says to pass LEAF_RELEASE_VERSION" has "$fx/version.log" 'pass LEAF_RELEASE_VERSION'
+    vgit tag v0.13.0
+    vgit commit -q --allow-empty -m two
+    vgit tag v0.14.0
+    vgit commit -q --allow-empty -m three
+    check "the newest release tag, the date and the commit" same \
+        "$(sh "$vrepo/xylem/make-xylem-zip.sh" --print-version 2>&1)" \
+        "0.14.0+xylem.$(date -u +%Y%m%d).g$(vgit rev-parse --short HEAD)"
+    check "LEAF_RELEASE_VERSION wins" same \
+        "$(LEAF_RELEASE_VERSION=0.15.0-beta.1 sh "$vrepo/xylem/make-xylem-zip.sh" --print-version 2>&1)" 0.15.0-beta.1
+    LEAF_RELEASE_VERSION=2026-12-07-g415e2be sh "$vrepo/xylem/make-xylem-zip.sh" --print-version >"$fx/version.log" 2>&1
+    check "refuses a date-and-commit version" [ "$?" -ne 0 ]
+    check "says why" has "$fx/version.log" "doesn't start with X.Y.Z"
+    LEAF_RELEASE_VERSION=0.14.0.1 sh "$vrepo/xylem/make-xylem-zip.sh" --print-version >"$fx/version.log" 2>&1
+    check "refuses what the gates would misread" [ "$?" -ne 0 ]
     printf 'ELF without the raw map\n' >"$pak/bin/portmaster-settings"
     sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform rgdsplus --portmaster >"$fx/raw-map.log" 2>&1
     check "rejects a PortMaster.pak built without the Leaf Gamepad's raw map" [ "$?" -ne 0 ]

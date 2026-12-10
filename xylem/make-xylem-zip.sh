@@ -20,8 +20,16 @@
 # afterwards has no release and takes any zip.
 #
 # Out: build/release/xylem/Leaf-VERSION-xylem-PLATFORM.zip and SHA256SUMS.
-# VERSION is LEAF_RELEASE_VERSION, else the date and commit as stock's dev
-# zips have it (2026-12-04-gabc1234).
+# VERSION is LEAF_RELEASE_VERSION, else the newest Leaf release this commit
+# contains (its v X.Y.Z tag) with the date and commit after it:
+# 0.14.0+xylem.20261210.gabc1234. It must start with X.Y.Z either way: the
+# installer writes it into release.json, and Pak Rat and the paks' own checks
+# of min_leaf_version read only that. A date-and-commit version, as stock's dev
+# zips have, fails every such check closed (xylem beta 1: Pak Rat offered no
+# gated pak, and RAOfflineProxy said Leaf was too old). With no release tag in
+# the history (a shallow clone), pass LEAF_RELEASE_VERSION.
+#
+#   xylem/make-xylem-zip.sh --print-version   prints the version and stops
 #
 # What the OS's BusyBox unzip can read is the limit: plain deflate, no zip64
 # (it stops at a zip64 record with "short read"), so under 65,535 entries and
@@ -34,9 +42,11 @@ set -eu
 
 leaf=$(cd "$(dirname "$0")/.." && pwd)
 PLATFORM=mlp1
+print_version=0
 prev=
 for a in "$@"; do
 	[ "$prev" != --platform ] || PLATFORM=$a
+	[ "$a" != --print-version ] || print_version=1
 	[ "$a" != --portmaster ] || {
 		echo "make-xylem-zip: --portmaster is for lab staging: PortMaster reaches units through Pak Rat (org.umrk.portmaster-xylem)" >&2
 		exit 2
@@ -50,18 +60,34 @@ esac
 die() { echo "make-xylem-zip: $*" >&2; exit 1; }
 say() { echo "make-xylem-zip: $*"; }
 
+if [ -n "${LEAF_RELEASE_VERSION:-}" ]; then
+	version=$LEAF_RELEASE_VERSION
+else
+	tag=$(git -C "$leaf" describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' HEAD 2> /dev/null) ||
+		die "no Leaf release tag (vX.Y.Z) in this commit's history: pass LEAF_RELEASE_VERSION=X.Y.Z..."
+	base=$(echo "$tag" | sed -n 's/^v\([0-9]\{1,4\}\.[0-9]\{1,4\}\.[0-9]\{1,4\}\).*$/\1/p')
+	[ -n "$base" ] || die "can't read X.Y.Z from the release tag $tag: pass LEAF_RELEASE_VERSION"
+	sha=$(git -C "$leaf" rev-parse --short HEAD)
+	version=$base+xylem.$(date -u +%Y%m%d).g$sha
+fi
+case $version in
+""|.*|*[!A-Za-z0-9._+-]*) die "LEAF_RELEASE_VERSION '$version' isn't safe in a file name" ;;
+esac
+# What release.json's readers parse: X.Y.Z, then nothing, or anything that
+# starts with neither a digit nor a dot (-beta.1, +xylem...)
+echo "$version" | grep -Eq '^v?[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}([^0-9.].*)?$' ||
+	die "version '$version' doesn't start with X.Y.Z: Pak Rat and the paks' min_leaf_version checks would refuse it (pass LEAF_RELEASE_VERSION=X.Y.Z...)"
+if [ "$print_version" = 1 ]; then
+	echo "$version"
+	exit 0
+fi
+
 TOOLCHAIN_IMAGE=${TOOLCHAIN_IMAGE:-}
 case $TOOLCHAIN_IMAGE in
 sha256:????????????????????????????????????????????????????????????????) ;;
 *) die "TOOLCHAIN_IMAGE must be the toolchain's image ID (sha256:...), not '${TOOLCHAIN_IMAGE}'" ;;
 esac
 command -v zip > /dev/null || die "zip not found"
-
-sha=$(git -C "$leaf" rev-parse --short HEAD 2> /dev/null || echo nogit)
-version=${LEAF_RELEASE_VERSION:-$(date +%Y-%m-%d)-g$sha}
-case $version in
-""|.*|*[!A-Za-z0-9._+-]*) die "LEAF_RELEASE_VERSION '$version' isn't safe in a file name" ;;
-esac
 
 out=$leaf/build/release/xylem
 pkg=$leaf/build/stage/$PLATFORM-xylem/package
