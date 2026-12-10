@@ -694,6 +694,74 @@ for p in mlp1 rgdsplus; do
         "$(env -i PATH="$PATH" ROMS_PATH=/x /bin/sh -c '. "$1" && echo "$ROMS_PATH"' sh "$l/env.sh")" /x
 done
 
+# ── Leaf's shader presets in RetroArch's user folder ───────────────────────
+# As stock's installer leaves them: both namespaces copied whole, once per
+# release, the rest of the folder the user's.
+setup shaders
+rel="$fx/root/.system/leaf/platforms/mlp1/shaders"
+usr="$fx/root/.umrk/mlp1/retroarch/.config/retroarch/shaders"
+mkdir -p "$rel/leaf-bundled/crt/shaders" "$rel/leaf-recommended"
+echo '{"release":1}' >"$rel/manifest.json"
+echo bundled >"$rel/leaf-bundled/crt/shaders/crt.glsl"
+echo one >"$rel/leaf-recommended/crt-lite.glslp"
+echo exit-to-stock >"$fx/plan"
+session start
+rc=$?
+check "the session ends cleanly" [ "$rc" -eq 0 ]
+check "the recommended presets are in RetroArch's folder" \
+    cmp -s "$rel/leaf-recommended/crt-lite.glslp" "$usr/leaf-recommended/crt-lite.glslp"
+check "and the bundled shaders, folders and all" \
+    cmp -s "$rel/leaf-bundled/crt/shaders/crt.glsl" "$usr/leaf-bundled/crt/shaders/crt.glsl"
+check "a folder for the user's own" [ -d "$usr/custom" ]
+check "the session log says so" has "$LOGF" "shaders: Leaf's presets copied to $usr"
+check "jawakad still started" has "$fx/events" '^start 1 exit-to-stock'
+# The same release again: nothing copied
+echo kept >"$usr/leaf-recommended/marker"
+echo mine >"$usr/custom/mine.glslp"
+mkdir -p "$usr/shaders_glsl"
+echo exit-to-stock >"$fx/plan"
+session start
+check "the same release isn't copied again" [ -f "$usr/leaf-recommended/marker" ]
+# A new release: Leaf's namespaces replaced, the user's folders kept
+echo '{"release":2}' >"$rel/manifest.json"
+echo two >"$rel/leaf-recommended/crt-lite.glslp"
+echo exit-to-stock >"$fx/plan"
+session start
+check "a new release replaces Leaf's presets" same "$(cat "$usr/leaf-recommended/crt-lite.glslp")" two
+check "whole, as stock's installer does" [ ! -e "$usr/leaf-recommended/marker" ]
+check "the user's presets stay" [ -f "$usr/custom/mine.glslp" ]
+check "and the online updater's" [ -d "$usr/shaders_glsl" ]
+check "nothing left beside them" same "$(ls "$usr" | tr '\n' ' ')" "custom leaf-bundled leaf-recommended shaders_glsl "
+# A namespace removed by hand, and what a power cut leaves mid-copy
+rm -rf "$usr/leaf-bundled"
+mkdir -p "$usr/leaf-recommended.tmp.99" "$usr/leaf-bundled.previous.98"
+echo exit-to-stock >"$fx/plan"
+session start
+check "a missing namespace comes back" [ -f "$usr/leaf-bundled/crt/shaders/crt.glsl" ]
+check "a cut copy's leftovers go" same "$(ls "$usr" | tr '\n' ' ')" "custom leaf-bundled leaf-recommended shaders_glsl "
+
+# A release without Leaf's shaders: nothing to copy, and Leaf starts
+setup shaders-none
+echo exit-to-stock >"$fx/plan"
+session start
+rc=$?
+check "the session ends cleanly" [ "$rc" -eq 0 ]
+check "no shader folder is made" [ ! -e "$fx/root/.umrk/mlp1/retroarch" ]
+check "jawakad still started" has "$fx/events" '^start 1 exit-to-stock'
+
+# A copy that fails (the user folder's parent is a file): logged, Leaf starts
+setup shaders-fail
+rel="$fx/root/.system/leaf/platforms/mlp1/shaders"
+mkdir -p "$rel/leaf-bundled" "$rel/leaf-recommended" "$fx/root/.umrk/mlp1"
+echo '{}' >"$rel/manifest.json"
+: >"$fx/root/.umrk/mlp1/retroarch"
+echo exit-to-stock >"$fx/plan"
+session start
+rc=$?
+check "the session ends cleanly" [ "$rc" -eq 0 ]
+check "the log says the copy failed" has "$LOGF" 'shaders: could not'
+check "jawakad still started" has "$fx/events" '^start 1 exit-to-stock'
+
 # Anywhere else, the card is xylem's games partition
 setup elsewhere
 check "elsewhere, the card is /mnt/sdcard" \
