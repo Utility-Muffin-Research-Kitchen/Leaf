@@ -59,6 +59,8 @@ POWER_LOG="$STATE/power.log"
 KMSG="${LEAF_XYLEM_KMSG:-/dev/kmsg}"
 UPTIME="${LEAF_XYLEM_UPTIME:-/proc/uptime}"
 MOUNTINFO="${LEAF_XYLEM_MOUNTINFO:-/proc/self/mountinfo}"
+# The OS's tzdata; without it the session points TZDIR at Leaf's own.
+OS_ZONEINFO="${LEAF_XYLEM_OS_ZONEINFO:-/usr/share/zoneinfo}"
 PROC="${LEAF_XYLEM_PROC:-/proc}"
 # The barrier runs with the rootfs's own tools on this PATH.
 POWER_PATH="${LEAF_XYLEM_POWER_PATH:-/usr/sbin:/usr/bin:/sbin:/bin}"
@@ -122,6 +124,12 @@ leaf_env() {
     export UMRK_BIN_PATH="${UMRK_BIN_PATH:-$l/bin}"
     export UMRK_ENV_FILE="${UMRK_ENV_FILE:-$l/env.sh}"
     export TMPDIR="${TMPDIR:-/tmp}"
+    # The zone files of the Time Zone list (launcher/zoneinfo, stage-xylem.sh)
+    # for an OS without tzdata, where glibc reads every TZ Leaf sets as UTC.
+    # The OS's own tzdata, or a TZDIR already set, wins.
+    if [ -z "${TZDIR:-}" ] && [ ! -d "$OS_ZONEINFO" ] && [ -d "$l/zoneinfo" ]; then
+        export TZDIR="$l/zoneinfo"
+    fi
     export UMRK_RUNTIME_PATH="${UMRK_RUNTIME_PATH:-$TMPDIR/jawaka-runtime}"
     export UMRK_LEAF_MODE="${UMRK_LEAF_MODE:-1}"
     export UMRK_RETROARCH_BIN="${UMRK_RETROARCH_BIN:-$p/bin/retroarch}"

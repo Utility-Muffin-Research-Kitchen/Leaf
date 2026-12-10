@@ -92,6 +92,12 @@ umrk_env_default UMRK_PLATFORM_PATH "$SYSTEM_PATH"
 umrk_env_default UMRK_LAUNCHER_PATH "$UMRK_PLATFORM_PATH/launcher"
 umrk_env_default UMRK_BIN_PATH "$UMRK_LAUNCHER_PATH/bin"
 umrk_env_default UMRK_ENV_FILE "$UMRK_LAUNCHER_PATH/env.sh"
+# The zone files of the Time Zone list for an OS without tzdata, as the
+# session sets them (leaf-xylem-session)
+if [ -z "${TZDIR:-}" ] && [ ! -d "${LEAF_XYLEM_OS_ZONEINFO:-/usr/share/zoneinfo}" ] &&
+    [ -d "$UMRK_LAUNCHER_PATH/zoneinfo" ]; then
+    export TZDIR="$UMRK_LAUNCHER_PATH/zoneinfo"
+fi
 
 umrk_env_default USERDATA_PATH "$SDCARD_PATH/.userdata/$PLATFORM"
 umrk_env_default SHARED_USERDATA_PATH "$SDCARD_PATH/.userdata/shared"
