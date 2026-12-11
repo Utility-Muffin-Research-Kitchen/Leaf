@@ -232,6 +232,9 @@ done
 for d in "$JAWAKA_DIR" "$CATASTROPHE_DIR" "$OVERLAY"; do
 	[ -d "$d" ] || die "no checkout at $d (set JAWAKA_DIR, CATASTROPHE_DIR, LAUNCHER_SWITCHER_DIR)"
 done
+# The switcher's files every payload still needs, which a wrong checkout lacks
+[ -f "$OVERLAY/defaults/retroarch.cfg" ] && [ -f "$OVERLAY/manifest.json" ] ||
+	die "no defaults/retroarch.cfg or manifest.json in $OVERLAY (set LAUNCHER_SWITCHER_DIR)"
 grep -q 'JW_OS_XYLEM' "$JAWAKA_DIR/Makefile" || die "$JAWAKA_DIR has no OS=xylem build: use Jawaka's xylem branch"
 [ -f "$JAWAKA_DIR/ports/$PLATFORM/Makefile" ] || die "$JAWAKA_DIR doesn't build for $PLATFORM: use Jawaka's xylem branch"
 

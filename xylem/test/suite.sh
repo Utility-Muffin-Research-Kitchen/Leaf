@@ -201,6 +201,13 @@ EOF
         check "stages PortMaster for the selected board ($p)" [ -f "$pkg/Apps/$p/PortMaster.pak/pak.json" ]
         check "stages PortMaster's entry point ($p)" cmp -s "$pkg/Apps/$p/PortMaster.pak/launch-port.sh" "$pak/launch-port.sh"
     done
+    for f in defaults/retroarch.cfg manifest.json; do
+        mv "$switcher/$f" "$fx/moved-aside"
+        sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform mlp1 >"$fx/no-switcher-file.log" 2>&1
+        check "stops without the switcher's $f" [ "$?" -ne 0 ]
+        check "points at LAUNCHER_SWITCHER_DIR ($f)" has "$fx/no-switcher-file.log" LAUNCHER_SWITCHER_DIR
+        mv "$fx/moved-aside" "$switcher/$f"
+    done
     zi="$leaf/build/stage/mlp1-xylem/package/.system/leaf/platforms/mlp1/launcher/zoneinfo"
     check "stages Leaf's zone files" cmp -s "$zi/Europe/Paris" "$leaf/xylem/zoneinfo/Europe/Paris"
     check "with where they came from" cmp -s "$zi/SOURCE" "$leaf/xylem/zoneinfo/SOURCE"
