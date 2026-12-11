@@ -28,6 +28,10 @@
 #   .system/leaf/platforms/PLATFORM/launcher/res/    themes, icons, sounds,
 #                                                 certs, fonts, Catastrophe's
 #                                                 assets
+#   .system/leaf/platforms/PLATFORM/launcher/zoneinfo/  the zone files of the
+#                                                 Time Zone list, for an OS
+#                                                 without tzdata (xylem/zoneinfo,
+#                                                 xylem/make-zoneinfo.sh)
 #   .system/leaf/platforms/PLATFORM/              defaults/ and manifest.json,
 #                                                 compiled i18n, platform.d,
 #                                                 then xylem/overlay over them
@@ -443,6 +447,18 @@ cp -f "$board" "$launcher/board"
 sed "s/@PLATFORM@/$PLATFORM/" "$leaf/xylem/env.sh" > "$launcher/env.sh"
 chmod 755 "$launcher/leaf-xylem-session"
 chmod 644 "$launcher/env.sh"
+# The zone files TZDIR points at when the OS has no tzdata (the session and
+# env.sh decide): every zone Jawaka's Time Zone list offers, or a zone would
+# quietly read as UTC
+[ -f "$leaf/xylem/zoneinfo/SOURCE" ] || die "no xylem/zoneinfo: run xylem/make-zoneinfo.sh"
+rm -rf "$launcher/zoneinfo"
+cp -R "$leaf/xylem/zoneinfo" "$launcher/zoneinfo"
+if zones=$(sh "$leaf/xylem/zoneinfo-list.sh" "$JAWAKA_DIR/internal/settings/timezones.c" 2>/dev/null); then
+	for z in $zones; do
+		[ -f "$launcher/zoneinfo/$z" ] ||
+			die "xylem/zoneinfo has no $z, which Jawaka's Time Zone list offers: run xylem/make-zoneinfo.sh"
+	done
+fi
 validate_launch_policy "$platform_dir"
 {
 	echo "Leaf's launcher for xylem ($PLATFORM), staged $(date -u +%Y-%m-%dT%H:%MZ)"

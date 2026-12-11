@@ -201,9 +201,56 @@ EOF
         check "stages PortMaster for the selected board ($p)" [ -f "$pkg/Apps/$p/PortMaster.pak/pak.json" ]
         check "stages PortMaster's entry point ($p)" cmp -s "$pkg/Apps/$p/PortMaster.pak/launch-port.sh" "$pak/launch-port.sh"
     done
+    zi="$leaf/build/stage/mlp1-xylem/package/.system/leaf/platforms/mlp1/launcher/zoneinfo"
+    check "stages Leaf's zone files" cmp -s "$zi/Europe/Paris" "$leaf/xylem/zoneinfo/Europe/Paris"
+    check "with where they came from" cmp -s "$zi/SOURCE" "$leaf/xylem/zoneinfo/SOURCE"
+    check "every zone of today's list in the repo" same \
+        "$(cd "$leaf/xylem/zoneinfo" && find . -type f ! -name SOURCE | wc -l | tr -d ' ')" 40
+    # Jawaka's Time Zone list, as its rows read; then a zone the payload lacks
+    mkdir -p "$JAWAKA_DIR/internal/settings"
+    cat >"$JAWAKA_DIR/internal/settings/timezones.c" <<'EOF'
+const jw_timezone_entry kJawakaTimeZones[] = {
+    { "Baker Island",        "Etc/GMT+12",          "UTC-12"    },
+    { "Central Europe",      "Europe/Paris",        "UTC+1"     },
+};
+EOF
+    check "the list reader reads Jawaka's rows" same \
+        "$(sh "$leaf/xylem/zoneinfo-list.sh" "$JAWAKA_DIR/internal/settings/timezones.c" | tr '\n' ' ')" "Etc/GMT+12 Europe/Paris "
+    sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform mlp1 >"$fx/zones.log" 2>&1
+    check "assembles when every listed zone is there" [ "$?" -eq 0 ]
+    sed -i 's|"Europe/Paris"|"Asia/Tehran"|' "$JAWAKA_DIR/internal/settings/timezones.c"
+    sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform mlp1 >"$fx/zones.log" 2>&1
+    check "refuses a payload without a zone the list offers" [ "$?" -ne 0 ]
+    check "names the zone" has "$fx/zones.log" 'no Asia/Tehran'
+    rm -rf "$JAWAKA_DIR/internal"
     sh "$leaf/xylem/make-xylem-zip.sh" --platform rgdsplus --portmaster >"$fx/zip.log" 2>&1
     check "the zip refuses --portmaster" [ "$?" -eq 2 ]
     check "the zip says PortMaster comes from Pak Rat" has "$fx/zip.log" 'Pak Rat'
+    # The zip's version: LEAF_RELEASE_VERSION, else the newest release tag the
+    # commit contains, and only a version release.json's readers parse
+    vrepo="$fx/version-repo"
+    mkdir -p "$vrepo/xylem"
+    cp "$leaf/xylem/make-xylem-zip.sh" "$vrepo/xylem/"
+    vgit() { git -C "$vrepo" -c user.name=test -c user.email=test@example.invalid "$@"; }
+    vgit init -q
+    vgit commit -q --allow-empty -m one
+    sh "$vrepo/xylem/make-xylem-zip.sh" --print-version >"$fx/version.log" 2>&1
+    check "no release tag in the history: refused" [ "$?" -ne 0 ]
+    check "says to pass LEAF_RELEASE_VERSION" has "$fx/version.log" 'pass LEAF_RELEASE_VERSION'
+    vgit tag v0.13.0
+    vgit commit -q --allow-empty -m two
+    vgit tag v0.14.0
+    vgit commit -q --allow-empty -m three
+    check "the newest release tag, the date and the commit" same \
+        "$(sh "$vrepo/xylem/make-xylem-zip.sh" --print-version 2>&1)" \
+        "0.14.0+xylem.$(date -u +%Y%m%d).g$(vgit rev-parse --short HEAD)"
+    check "LEAF_RELEASE_VERSION wins" same \
+        "$(LEAF_RELEASE_VERSION=0.15.0-beta.1 sh "$vrepo/xylem/make-xylem-zip.sh" --print-version 2>&1)" 0.15.0-beta.1
+    LEAF_RELEASE_VERSION=2026-12-07-g415e2be sh "$vrepo/xylem/make-xylem-zip.sh" --print-version >"$fx/version.log" 2>&1
+    check "refuses a date-and-commit version" [ "$?" -ne 0 ]
+    check "says why" has "$fx/version.log" "doesn't start with X.Y.Z"
+    LEAF_RELEASE_VERSION=0.14.0.1 sh "$vrepo/xylem/make-xylem-zip.sh" --print-version >"$fx/version.log" 2>&1
+    check "refuses what the gates would misread" [ "$?" -ne 0 ]
     printf 'ELF without the raw map\n' >"$pak/bin/portmaster-settings"
     sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform rgdsplus --portmaster >"$fx/raw-map.log" 2>&1
     check "rejects a PortMaster.pak built without the Leaf Gamepad's raw map" [ "$?" -ne 0 ]
@@ -671,6 +718,36 @@ env FIXTURE="$fx" TMPDIR="$fx/tmp" LEAF_XYLEM_RUN_DIR="$fx/run" \
     timeout 60 /bin/sh "$l/leaf-xylem-session" start
 check "the OS's ready file is passed on to jawakad" has "$fx/env.1" "^LEAF_XYLEM_READY_FILE=$fx/run/ready\$"
 
+# ── Zone files for an OS without tzdata ────────────────────────────────────
+setup zoneinfo
+mkdir -p "$l/zoneinfo/Europe" "$fx/os-zoneinfo"
+: >"$l/zoneinfo/Europe/Paris"
+export LEAF_XYLEM_OS_ZONEINFO="$fx/no-os-zoneinfo"
+echo exit-to-stock >"$fx/plan"
+session start
+check "no tzdata in the OS: TZDIR is Leaf's zone files" has "$fx/env.1" "^TZDIR=$l/zoneinfo\$"
+export LEAF_XYLEM_OS_ZONEINFO="$fx/os-zoneinfo"
+echo exit-to-stock >"$fx/plan"
+session start
+check "the OS's tzdata wins" lacks "$fx/env.2" '^TZDIR='
+export LEAF_XYLEM_OS_ZONEINFO="$fx/no-os-zoneinfo" TZDIR=/elsewhere
+echo exit-to-stock >"$fx/plan"
+session start
+unset TZDIR
+check "a TZDIR already set wins" has "$fx/env.3" '^TZDIR=/elsewhere$'
+sed "s/@PLATFORM@/mlp1/" "${SESSION%/*}/env.sh" >"$l/env.sh"
+check "env.sh agrees: Leaf's zone files without the OS's" same \
+    "$(env -i PATH="$PATH" SDCARD_PATH="$fx/root" PLATFORM=mlp1 LEAF_XYLEM_OS_ZONEINFO="$fx/no-os-zoneinfo" \
+        /bin/sh -c '. "$1" && echo "${TZDIR:-none}"' sh "$l/env.sh")" "$l/zoneinfo"
+check "env.sh agrees: the OS's tzdata wins" same \
+    "$(env -i PATH="$PATH" SDCARD_PATH="$fx/root" PLATFORM=mlp1 LEAF_XYLEM_OS_ZONEINFO="$fx/os-zoneinfo" \
+        /bin/sh -c '. "$1" && echo "${TZDIR:-none}"' sh "$l/env.sh")" none
+rm -rf "$l/zoneinfo"
+echo exit-to-stock >"$fx/plan"
+session start
+check "no zone files in the payload: no TZDIR" lacks "$fx/env.4" '^TZDIR='
+unset LEAF_XYLEM_OS_ZONEINFO
+
 # ── launcher/env.sh agrees with the session ────────────────────────────────
 # What paks source (xylem/env.sh, as stage-xylem.sh stages it), given only
 # what a pak needs to find it, sets every variable it shares with jawakad's
@@ -712,6 +789,74 @@ for p in mlp1 rgdsplus; do
     check "an explicit value wins ($p)" same \
         "$(env -i PATH="$PATH" ROMS_PATH=/x /bin/sh -c '. "$1" && echo "$ROMS_PATH"' sh "$l/env.sh")" /x
 done
+
+# ── Leaf's shader presets in RetroArch's user folder ───────────────────────
+# As stock's installer leaves them: both namespaces copied whole, once per
+# release, the rest of the folder the user's.
+setup shaders
+rel="$fx/root/.system/leaf/platforms/mlp1/shaders"
+usr="$fx/root/.umrk/mlp1/retroarch/.config/retroarch/shaders"
+mkdir -p "$rel/leaf-bundled/crt/shaders" "$rel/leaf-recommended"
+echo '{"release":1}' >"$rel/manifest.json"
+echo bundled >"$rel/leaf-bundled/crt/shaders/crt.glsl"
+echo one >"$rel/leaf-recommended/crt-lite.glslp"
+echo exit-to-stock >"$fx/plan"
+session start
+rc=$?
+check "the session ends cleanly" [ "$rc" -eq 0 ]
+check "the recommended presets are in RetroArch's folder" \
+    cmp -s "$rel/leaf-recommended/crt-lite.glslp" "$usr/leaf-recommended/crt-lite.glslp"
+check "and the bundled shaders, folders and all" \
+    cmp -s "$rel/leaf-bundled/crt/shaders/crt.glsl" "$usr/leaf-bundled/crt/shaders/crt.glsl"
+check "a folder for the user's own" [ -d "$usr/custom" ]
+check "the session log says so" has "$LOGF" "shaders: Leaf's presets copied to $usr"
+check "jawakad still started" has "$fx/events" '^start 1 exit-to-stock'
+# The same release again: nothing copied
+echo kept >"$usr/leaf-recommended/marker"
+echo mine >"$usr/custom/mine.glslp"
+mkdir -p "$usr/shaders_glsl"
+echo exit-to-stock >"$fx/plan"
+session start
+check "the same release isn't copied again" [ -f "$usr/leaf-recommended/marker" ]
+# A new release: Leaf's namespaces replaced, the user's folders kept
+echo '{"release":2}' >"$rel/manifest.json"
+echo two >"$rel/leaf-recommended/crt-lite.glslp"
+echo exit-to-stock >"$fx/plan"
+session start
+check "a new release replaces Leaf's presets" same "$(cat "$usr/leaf-recommended/crt-lite.glslp")" two
+check "whole, as stock's installer does" [ ! -e "$usr/leaf-recommended/marker" ]
+check "the user's presets stay" [ -f "$usr/custom/mine.glslp" ]
+check "and the online updater's" [ -d "$usr/shaders_glsl" ]
+check "nothing left beside them" same "$(ls "$usr" | tr '\n' ' ')" "custom leaf-bundled leaf-recommended shaders_glsl "
+# A namespace removed by hand, and what a power cut leaves mid-copy
+rm -rf "$usr/leaf-bundled"
+mkdir -p "$usr/leaf-recommended.tmp.99" "$usr/leaf-bundled.previous.98"
+echo exit-to-stock >"$fx/plan"
+session start
+check "a missing namespace comes back" [ -f "$usr/leaf-bundled/crt/shaders/crt.glsl" ]
+check "a cut copy's leftovers go" same "$(ls "$usr" | tr '\n' ' ')" "custom leaf-bundled leaf-recommended shaders_glsl "
+
+# A release without Leaf's shaders: nothing to copy, and Leaf starts
+setup shaders-none
+echo exit-to-stock >"$fx/plan"
+session start
+rc=$?
+check "the session ends cleanly" [ "$rc" -eq 0 ]
+check "no shader folder is made" [ ! -e "$fx/root/.umrk/mlp1/retroarch" ]
+check "jawakad still started" has "$fx/events" '^start 1 exit-to-stock'
+
+# A copy that fails (the user folder's parent is a file): logged, Leaf starts
+setup shaders-fail
+rel="$fx/root/.system/leaf/platforms/mlp1/shaders"
+mkdir -p "$rel/leaf-bundled" "$rel/leaf-recommended" "$fx/root/.umrk/mlp1"
+echo '{}' >"$rel/manifest.json"
+: >"$fx/root/.umrk/mlp1/retroarch"
+echo exit-to-stock >"$fx/plan"
+session start
+rc=$?
+check "the session ends cleanly" [ "$rc" -eq 0 ]
+check "the log says the copy failed" has "$LOGF" 'shaders: could not'
+check "jawakad still started" has "$fx/events" '^start 1 exit-to-stock'
 
 # Anywhere else, the card is xylem's games partition
 setup elsewhere

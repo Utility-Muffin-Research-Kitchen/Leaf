@@ -59,6 +59,8 @@ POWER_LOG="$STATE/power.log"
 KMSG="${LEAF_XYLEM_KMSG:-/dev/kmsg}"
 UPTIME="${LEAF_XYLEM_UPTIME:-/proc/uptime}"
 MOUNTINFO="${LEAF_XYLEM_MOUNTINFO:-/proc/self/mountinfo}"
+# The OS's tzdata; without it the session points TZDIR at Leaf's own.
+OS_ZONEINFO="${LEAF_XYLEM_OS_ZONEINFO:-/usr/share/zoneinfo}"
 PROC="${LEAF_XYLEM_PROC:-/proc}"
 # The barrier runs with the rootfs's own tools on this PATH.
 POWER_PATH="${LEAF_XYLEM_POWER_PATH:-/usr/sbin:/usr/bin:/sbin:/bin}"
@@ -122,6 +124,12 @@ leaf_env() {
     export UMRK_BIN_PATH="${UMRK_BIN_PATH:-$l/bin}"
     export UMRK_ENV_FILE="${UMRK_ENV_FILE:-$l/env.sh}"
     export TMPDIR="${TMPDIR:-/tmp}"
+    # The zone files of the Time Zone list (launcher/zoneinfo, stage-xylem.sh)
+    # for an OS without tzdata, where glibc reads every TZ Leaf sets as UTC.
+    # The OS's own tzdata, or a TZDIR already set, wins.
+    if [ -z "${TZDIR:-}" ] && [ ! -d "$OS_ZONEINFO" ] && [ -d "$l/zoneinfo" ]; then
+        export TZDIR="$l/zoneinfo"
+    fi
     export UMRK_RUNTIME_PATH="${UMRK_RUNTIME_PATH:-$TMPDIR/jawaka-runtime}"
     export UMRK_LEAF_MODE="${UMRK_LEAF_MODE:-1}"
     export UMRK_RETROARCH_BIN="${UMRK_RETROARCH_BIN:-$p/bin/retroarch}"
@@ -219,6 +227,63 @@ preflight() {
         log_msg "could not create the runtime and data directories"
         return 1
     }
+}
+
+# ── RetroArch's shaders ─────────────────────────────────────────────────────
+# Leaf's presets ship in the release tree ($UMRK_RETROARCH_SHADERS_DIR), but
+# RetroArch browses them, and Jawaka's in-game picker loads them, from the
+# durable user tree ($UMRK_RETROARCH_USER_SHADERS_DIR): its leaf-recommended
+# is the only place the picker may load a preset from. On stock the installer
+# copies both of Leaf's namespaces there after every install
+# (miniloong-launcher-switcher's sync_leaf_shaders); on xylem the installer is
+# the OS's, which doesn't, so the session does it, once per release: the
+# release's manifest, kept in Leaf's control state, says which one the copy
+# is. As on stock, Leaf's namespaces are replaced whole and the rest of the
+# folder (custom, the online updater's) is the user's. A failure is logged and
+# the session goes on: games run without shaders.
+sync_shaders() {
+    src="$UMRK_RETROARCH_SHADERS_DIR"
+    dst="$UMRK_RETROARCH_USER_SHADERS_DIR"
+    stamp="$UMRK_INTERNAL_DATA_PATH/leaf-shaders.manifest.json"
+    [ -f "$src/manifest.json" ] || return 0
+    for ns in leaf-bundled leaf-recommended; do
+        [ -d "$src/$ns" ] || { log_msg "shaders: the release has no $ns"; return 0; }
+    done
+    # Left by a copy a power cut stopped
+    rm -rf "$dst"/leaf-bundled.tmp.* "$dst"/leaf-bundled.previous.* \
+        "$dst"/leaf-recommended.tmp.* "$dst"/leaf-recommended.previous.* 2>/dev/null
+    if [ -d "$dst/leaf-bundled" ] && [ -d "$dst/leaf-recommended" ] &&
+        cmp -s "$src/manifest.json" "$stamp"; then
+        return 0
+    fi
+    mkdir -p "$dst/custom" || { log_msg "shaders: could not create $dst"; return 0; }
+    for ns in leaf-bundled leaf-recommended; do
+        tmp="$dst/$ns.tmp.$$"
+        previous="$dst/$ns.previous.$$"
+        if ! cp -R "$src/$ns" "$tmp"; then
+            rm -rf "$tmp"
+            log_msg "shaders: could not copy $ns to $dst"
+            return 0
+        fi
+        if [ -e "$dst/$ns" ] && ! mv "$dst/$ns" "$previous"; then
+            rm -rf "$tmp"
+            log_msg "shaders: could not move the old $ns aside"
+            return 0
+        fi
+        if ! mv "$tmp" "$dst/$ns"; then
+            [ ! -e "$previous" ] || mv "$previous" "$dst/$ns"
+            rm -rf "$tmp"
+            log_msg "shaders: could not put $ns in place"
+            return 0
+        fi
+        rm -rf "$previous"
+    done
+    if cp "$src/manifest.json" "$stamp.tmp" && mv -f "$stamp.tmp" "$stamp"; then
+        log_msg "shaders: Leaf's presets copied to $dst"
+    else
+        rm -f "$stamp.tmp"
+        log_msg "shaders: copied, but the release's manifest wasn't kept: they'll be copied again"
+    fi
 }
 
 wait_for_compositor() {
@@ -368,6 +433,7 @@ session_start() {
     log_msg "session start: $SDCARD_PATH (pid $$)"
     rc=0
     preflight || { rm -f "$STATE/session.pid"; exit 1; }
+    sync_shaders
     trap 'STOP_REQUESTED=1' HUP INT TERM
     while :; do
         if [ "$STOP_REQUESTED" = 1 ] || [ -e "$STATE/stop" ]; then
