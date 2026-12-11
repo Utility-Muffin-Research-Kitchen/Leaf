@@ -144,9 +144,12 @@ EOF
     export JAWAKA_DIR="$fx/jawaka" JAWAKA_XYLEM_BUILD_DIR="$fx/jawaka-build"
     export CATASTROPHE_DIR="$fx/catastrophe" LAUNCHER_SWITCHER_DIR="$fx/switcher"
     export XYLEM_PAKS_WORKSPACE="$fx/paks"
-    defaults="$LAUNCHER_SWITCHER_DIR/device/mlp1/defaults"
-    mkdir -p "$leaf/scripts" "$JAWAKA_DIR" "$JAWAKA_XYLEM_BUILD_DIR/bin" "$CATASTROPHE_DIR/res/fonts" \
-        "$CATASTROPHE_DIR/res/assets" "$defaults" "$LAUNCHER_SWITCHER_DIR/device/mlp1/emulators/ports"
+    switcher="$LAUNCHER_SWITCHER_DIR/device/mlp1"
+    defaults="$switcher/defaults"
+    catalog="$leaf/config/retroarch/mlp1"
+    mkdir -p "$leaf/scripts" "$catalog" "$JAWAKA_DIR" "$JAWAKA_XYLEM_BUILD_DIR/bin" "$CATASTROPHE_DIR/res/fonts" \
+        "$CATASTROPHE_DIR/res/assets" "$defaults" "$switcher/emulators/ports" "$switcher/autoconfig" \
+        "$switcher/platform.d" "$switcher/storage-recovery/checking/0" "$switcher/boot-animation/0"
     cp -R "$xylem" "$leaf/"
     cp "$leaf_src/scripts/validate-input-roster-policy.py" "$leaf_src/scripts/validate-logsafe-wrappers.py" "$leaf/scripts/"
     for b in jawakad jawaka-launcher jawaka-menu jawaka-osd jawaka-platformctl jawaka-inhibitctl \
@@ -157,10 +160,17 @@ EOF
     for s in 1 2 3 4; do : >"$CATASTROPHE_DIR/res/assets/assets@${s}x.png"; done
     : >"$CATASTROPHE_DIR/res/font.ttf"
     : >"$defaults/retroarch.cfg"
-    printf '{"platform":"mlp1","systems":[]}\n' >"$defaults/systems.json"
-    printf '{"platform":"mlp1","cores":[]}\n' >"$defaults/cores.json"
-    printf '{"platform":"mlp1","managed_apps":[]}\n' >"$defaults/../manifest.json"
-    printf 'stock wrapper must not ship on xylem\n' >"$defaults/../emulators/ports/launch.sh"
+    # The catalog is Leaf's; the switcher's copy and its stock-only files stay out
+    printf '{"platform":"mlp1","systems":[{"id":"LEAF"}]}\n' >"$catalog/systems.json"
+    printf '{"platform":"mlp1","cores":[]}\n' >"$catalog/cores.json"
+    printf '{"platform":"mlp1","systems":[{"id":"SWITCHER"}]}\n' >"$defaults/systems.json"
+    printf '{"platform":"mlp1","cores":[{"id":"switcher","platforms":["mlp1"]}]}\n' >"$defaults/cores.json"
+    printf '{"platform":"mlp1","managed_apps":[]}\n' >"$switcher/manifest.json"
+    printf 'stock wrapper must not ship on xylem\n' >"$switcher/emulators/ports/launch.sh"
+    for f in defaults/pulse-default.pa "autoconfig/Loong Gamepad.cfg" platform.d/00-audio-init.sh \
+        storage-recovery/checking/0/0.png boot-animation/0/0.png; do
+        : >"$switcher/$f"
+    done
     for p in mlp1 rgdsplus; do
         mkdir -p "$JAWAKA_DIR/ports/$p"
         : >"$JAWAKA_DIR/ports/$p/Makefile"
@@ -174,6 +184,15 @@ EOF
         staged="$pkg/.system/leaf/platforms/$p/emulators/ports/launch.sh"
         sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform "$p" >"$fx/$p-stage.log" 2>&1
         check "assembles without --games or --portmaster ($p)" [ "$?" -eq 0 ]
+        staged_platform="$pkg/.system/leaf/platforms/$p"
+        check "the catalog is Leaf's ($p)" has "$staged_platform/defaults/systems.json" LEAF
+        check "not the switcher's catalog ($p)" lacks "$staged_platform/defaults/cores.json" switcher
+        check "RetroArch's defaults still come from the switcher ($p)" [ -f "$staged_platform/defaults/retroarch.cfg" ]
+        check "so does the manifest ($p)" [ -f "$staged_platform/manifest.json" ]
+        for f in defaults/pulse-default.pa "autoconfig/Loong Gamepad.cfg" platform.d/00-audio-init.sh \
+            storage-recovery boot-animation; do
+            check "stock's $f stays out ($p)" [ ! -e "$staged_platform/$f" ]
+        done
         check "stages the executable xylem runner ($p)" [ -x "$staged" ]
         check "the overlay wins over the stock wrapper ($p)" cmp -s "$staged" "$runner"
         check "PortMaster is opt-in ($p)" [ ! -e "$pkg/Apps/$p/PortMaster.pak" ]
@@ -181,6 +200,13 @@ EOF
         check "assembles with --portmaster ($p)" [ "$?" -eq 0 ]
         check "stages PortMaster for the selected board ($p)" [ -f "$pkg/Apps/$p/PortMaster.pak/pak.json" ]
         check "stages PortMaster's entry point ($p)" cmp -s "$pkg/Apps/$p/PortMaster.pak/launch-port.sh" "$pak/launch-port.sh"
+    done
+    for f in defaults/retroarch.cfg manifest.json; do
+        mv "$switcher/$f" "$fx/moved-aside"
+        sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform mlp1 >"$fx/no-switcher-file.log" 2>&1
+        check "stops without the switcher's $f" [ "$?" -ne 0 ]
+        check "points at LAUNCHER_SWITCHER_DIR ($f)" has "$fx/no-switcher-file.log" LAUNCHER_SWITCHER_DIR
+        mv "$fx/moved-aside" "$switcher/$f"
     done
     zi="$leaf/build/stage/mlp1-xylem/package/.system/leaf/platforms/mlp1/launcher/zoneinfo"
     check "stages Leaf's zone files" cmp -s "$zi/Europe/Paris" "$leaf/xylem/zoneinfo/Europe/Paris"

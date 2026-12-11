@@ -32,18 +32,25 @@
 #                                                 Time Zone list, for an OS
 #                                                 without tzdata (xylem/zoneinfo,
 #                                                 xylem/make-zoneinfo.sh)
-#   .system/leaf/platforms/PLATFORM/              the switcher's device/mlp1
-#                                                 defaults (no boot animation),
+#   .system/leaf/platforms/PLATFORM/              defaults/ and manifest.json,
 #                                                 compiled i18n, platform.d,
 #                                                 then xylem/overlay over them
 #                                                 (the Ports runner and the
 #                                                 Leaf Gamepad's RetroArch
-#                                                 autoconfig). Another board
-#                                                 than the MLP1 gets the catalog
-#                                                 and RetroArch's defaults only,
+#                                                 autoconfig). The catalog
+#                                                 (systems.json, cores.json) is
+#                                                 Leaf's config/retroarch/mlp1;
+#                                                 the others still come from
+#                                                 the switcher's device/mlp1:
+#                                                 retroarch.cfg, the arcade
+#                                                 names, the FlyCast Fast UMRK
+#                                                 core options and the
+#                                                 manifest. Nothing else of
+#                                                 that folder: it's stock
+#                                                 LoongOS's. A board other than
+#                                                 the MLP1 gets the same files
 #                                                 under its own id
-#                                                 (platform-defaults.py): the
-#                                                 rest is stock LoongOS's
+#                                                 (platform-defaults.py)
 #   Themes/                                       the bundled user themes
 #   Roms/ Images/ ... (empty)                     the public folders
 #
@@ -225,6 +232,9 @@ done
 for d in "$JAWAKA_DIR" "$CATASTROPHE_DIR" "$OVERLAY"; do
 	[ -d "$d" ] || die "no checkout at $d (set JAWAKA_DIR, CATASTROPHE_DIR, LAUNCHER_SWITCHER_DIR)"
 done
+# The switcher's files every payload still needs, which a wrong checkout lacks
+[ -f "$OVERLAY/defaults/retroarch.cfg" ] && [ -f "$OVERLAY/manifest.json" ] ||
+	die "no defaults/retroarch.cfg or manifest.json in $OVERLAY (set LAUNCHER_SWITCHER_DIR)"
 grep -q 'JW_OS_XYLEM' "$JAWAKA_DIR/Makefile" || die "$JAWAKA_DIR has no OS=xylem build: use Jawaka's xylem branch"
 [ -f "$JAWAKA_DIR/ports/$PLATFORM/Makefile" ] || die "$JAWAKA_DIR doesn't build for $PLATFORM: use Jawaka's xylem branch"
 
@@ -335,26 +345,28 @@ fi
 cp -Rf "$CATASTROPHE_DIR/res/fonts" "$launcher/res/"
 cp -f "$CATASTROPHE_DIR/res/font.ttf" "$launcher/res/font.ttf"
 cp -Rf "$CATASTROPHE_DIR/res/assets" "$launcher/res/assets"
-# The platform's defaults, as stock's payload has them, without the boot
-# animation, which nothing on xylem plays; on another board, the catalog and
-# RetroArch's alone
-(cd "$OVERLAY" && find . -path ./boot-animation -prune -o -type f -print) | while read -r f; do
-	case $PLATFORM:$f in
-	*:./emulators/ports/launch.sh) continue ;; # xylem's overlay supplies this
-	mlp1:*|*:./defaults/*|*:./manifest.json) ;;
-	*) continue ;;
+# The switcher's defaults and manifest, the same on every board. The rest of
+# its folder is stock LoongOS's and nothing on xylem reads it: the stock pad's
+# autoconfig, PulseAudio's files, the platform.d hooks, the storage-recovery
+# pictures and the boot animation.
+mkdir -p "$platform_dir/defaults"
+(cd "$OVERLAY" && find ./defaults ./manifest.json -type f -print) | while read -r f; do
+	case $f in
+	./defaults/pulse-*) continue ;; # stock's PulseAudio
+	./defaults/systems.json|./defaults/cores.json) continue ;; # Leaf's, below
 	esac
 	mkdir -p "$platform_dir/$(dirname "$f")"
 	cp -f "$OVERLAY/$f" "$platform_dir/$f"
 done
-rm -f "$platform_dir/platform.d/02-boot-animation.sh"
+# The catalog is Leaf's: its generator writes config/retroarch/mlp1
+catalog=$leaf/config/retroarch/mlp1
+[ -f "$catalog/systems.json" ] && [ -f "$catalog/cores.json" ] ||
+	die "missing $catalog/systems.json or cores.json"
+cp -f "$catalog/systems.json" "$catalog/cores.json" "$platform_dir/defaults/"
 if [ "$PLATFORM" != mlp1 ]; then
-	rm -f "$platform_dir/defaults/"pulse-*
 	python3 "$leaf/xylem/platform-defaults.py" "$PLATFORM" "$platform_dir" ||
 		die "could not make the MLP1's defaults $PLATFORM's"
 fi
-[ -f "$platform_dir/defaults/systems.json" ] && [ -f "$platform_dir/defaults/cores.json" ] ||
-	die "missing $OVERLAY/defaults/systems.json or cores.json"
 # Compiled UI translations, as stage/mlp1.mk does: a table with no reviewed
 # entries isn't shipped
 mkdir -p "$platform_dir/i18n"
