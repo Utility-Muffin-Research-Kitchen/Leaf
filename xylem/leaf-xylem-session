@@ -174,8 +174,17 @@ leaf_env() {
     export SAVES_PATHS="${SAVES_PATHS:-$SAVES_PATH:$s/Saves}"
     export STATES_PATHS="${STATES_PATHS:-$STATES_PATH:$s/States}"
     export CHEATS_PATHS="${CHEATS_PATHS:-$CHEATS_PATH:$s/Cheats}"
-    # Green Genes' Weston mode (/etc/gg/modes/weston) serves wayland-1 here.
-    export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/gg/xdg}"
+    # xylem's compositor (xylem-weston) hands XDG_RUNTIME_DIR=/run/xylem/xdg and
+    # WAYLAND_DISPLAY=wayland-1 from /etc/init.d/leaf, with Beta 1's
+    # /etc/gg/modes/weston at /run/gg/xdg when unset.
+    if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
+        if [ -f "${LEAF_XYLEM_BOARD_FILE:-/etc/xylem/board}" ] || [ -d /run/xylem/xdg ]; then
+            XDG_RUNTIME_DIR=/run/xylem/xdg
+        else
+            XDG_RUNTIME_DIR=/run/gg/xdg
+        fi
+    fi
+    export XDG_RUNTIME_DIR
     export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}"
     export SDL_VIDEODRIVER="${SDL_VIDEODRIVER:-wayland}"
     export SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS="${SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS:-1}"
