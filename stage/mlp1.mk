@@ -143,6 +143,12 @@ assemble-jawaka: jawaka-build shader-bundle-mlp1
 	@cp -f "$(CATASTROPHE_DIR)/res/font.ttf" "$(PAYLOAD_DIR)/res/font.ttf"
 	@cp -Rf "$(CATASTROPHE_ASSETS_DIR)" "$(PAYLOAD_DIR)/res/assets"
 	@cp -Rf "$(DEVICE_OVERLAY)/." "$(PLATFORM_PAYLOAD_DIR)/"
+	@mkdir -p "$(PLATFORM_PAYLOAD_DIR)/defaults/retroarch/core-options"
+	@cp -f "$(MLP1_METADATA_DIR)/cores.json" "$(MLP1_METADATA_DIR)/systems.json" \
+		"$(MLP1_METADATA_DIR)/arcade_names.txt" "$(MLP1_METADATA_DIR)/retroarch.cfg" \
+		"$(PLATFORM_PAYLOAD_DIR)/defaults/"
+	@cp -Rf "$(MLP1_METADATA_DIR)/retroarch/." "$(PLATFORM_PAYLOAD_DIR)/defaults/retroarch/"
+	@cp -f "$(MLP1_METADATA_DIR)/manifest.json" "$(PLATFORM_PAYLOAD_DIR)/manifest.json"
 	@test -f "$(PLATFORM_PAYLOAD_DIR)/defaults/systems.json" || { echo "missing platform defaults: $(PLATFORM_PAYLOAD_DIR)/defaults/systems.json" >&2; exit 1; }
 	@test -f "$(PLATFORM_PAYLOAD_DIR)/defaults/cores.json" || { echo "missing platform defaults: $(PLATFORM_PAYLOAD_DIR)/defaults/cores.json" >&2; exit 1; }
 	@# Compiled UI translations. The launcher reads $$UMRK_PLATFORM_PATH/i18n;
@@ -313,8 +319,17 @@ stage-retroarch:
 		--metadata-dir "$(MLP1_METADATA_DIR)" \
 		--build-report "$(MLP1_CORES_REPORT)" \
 		--require-full-build-report
-	@python3 "$(MLP1_CORE_PAYLOAD_VALIDATOR)" \
-		--platform-dir "$(DEVICE_OVERLAY)" \
+	@tmp_platform_dir="$$(mktemp -d)"; \
+	trap 'rm -rf "$$tmp_platform_dir"' EXIT; \
+	if [ -d "$(DEVICE_OVERLAY)" ]; then cp -Rf "$(DEVICE_OVERLAY)/." "$$tmp_platform_dir/"; fi; \
+	mkdir -p "$$tmp_platform_dir/defaults/retroarch/core-options"; \
+	cp -f "$(MLP1_METADATA_DIR)/cores.json" "$(MLP1_METADATA_DIR)/systems.json" \
+		"$(MLP1_METADATA_DIR)/arcade_names.txt" "$(MLP1_METADATA_DIR)/retroarch.cfg" \
+		"$$tmp_platform_dir/defaults/"; \
+	cp -Rf "$(MLP1_METADATA_DIR)/retroarch/." "$$tmp_platform_dir/defaults/retroarch/"; \
+	cp -f "$(MLP1_METADATA_DIR)/manifest.json" "$$tmp_platform_dir/manifest.json"; \
+	python3 "$(MLP1_CORE_PAYLOAD_VALIDATOR)" \
+		--platform-dir "$$tmp_platform_dir" \
 		--cores-dir "$(MLP1_CORES_DIR)" \
 		--info-dir "$(MLP1_INFO_DIR)" \
 		--report "$(MLP1_CORES_REPORT)"
@@ -362,7 +377,10 @@ stage-retroarch:
 	"$${ADB[@]}" push "$(MLP1_SHADERS_DIR)/." "$$remote_platform/shaders/" >/dev/null; \
 	"$${ADB[@]}" push "$(MLP1_ASSETS_DIR)/." "$$remote_platform/assets/" >/dev/null; \
 	"$${ADB[@]}" shell "mkdir -p '$$remote_platform/defaults/retroarch/core-options'"; \
-	"$${ADB[@]}" push "$(DEVICE_OVERLAY)/defaults/retroarch/core-options/." "$$remote_platform/defaults/retroarch/core-options/" >/dev/null; \
+	if [ -d "$(DEVICE_OVERLAY)/defaults/retroarch/core-options" ]; then \
+		"$${ADB[@]}" push "$(DEVICE_OVERLAY)/defaults/retroarch/core-options/." "$$remote_platform/defaults/retroarch/core-options/" >/dev/null; \
+	fi; \
+	"$${ADB[@]}" push "$(MLP1_METADATA_DIR)/retroarch/core-options/." "$$remote_platform/defaults/retroarch/core-options/" >/dev/null; \
 	ADB_SERIAL="$$serial" PLATFORM_ID="mlp1" \
 		REMOTE_SDCARD_PATH="$$remote_sd" \
 		REMOTE_SYSTEM_PATH="$$remote_system" \
@@ -539,11 +557,15 @@ stage-emulator:
 	"$${ADB[@]}" shell "rm -rf \"$$remote_dir\" && mkdir -p \"$$remote_dir\""; \
 	"$${ADB[@]}" push "$$package_dir/." "$$remote_dir/" >/dev/null; \
 	"$${ADB[@]}" shell "chmod 755 \"$$remote_dir\"/launch*.sh \"$$remote_dir/bin/\"* \"$$remote_dir/lib/\"* 2>/dev/null || true"; \
+	echo "Refreshing platform defaults at $$remote_platform/defaults"; \
+	"$${ADB[@]}" shell "rm -rf '$$remote_platform/defaults' && mkdir -p '$$remote_platform/defaults/retroarch/core-options'"; \
 	if [ -d "$(DEVICE_OVERLAY)/defaults" ]; then \
-		echo "Refreshing platform defaults at $$remote_platform/defaults"; \
-		"$${ADB[@]}" shell "rm -rf '$$remote_platform/defaults' && mkdir -p '$$remote_platform/defaults'"; \
 		"$${ADB[@]}" push "$(DEVICE_OVERLAY)/defaults/." "$$remote_platform/defaults/" >/dev/null; \
 	fi; \
+	for f in cores.json systems.json arcade_names.txt retroarch.cfg; do \
+		"$${ADB[@]}" push "$(MLP1_METADATA_DIR)/$$f" "$$remote_platform/defaults/$$f" >/dev/null; \
+	done; \
+	"$${ADB[@]}" push "$(MLP1_METADATA_DIR)/retroarch/core-options/." "$$remote_platform/defaults/retroarch/core-options/" >/dev/null; \
 	"$${ADB[@]}" shell "test -f '$$remote_platform/defaults/systems.json' && test -f '$$remote_platform/defaults/cores.json'" || { echo "missing platform defaults at $$remote_platform/defaults" >&2; exit 1; }; \
 	"$${ADB[@]}" shell sync; \
 	"$${ADB[@]}" shell "find '$$remote_dir' -maxdepth 3 -type f | sort | sed -n '1,80p'"
