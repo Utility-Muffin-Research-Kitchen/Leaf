@@ -1,7 +1,8 @@
 # Miniloong Pocket 1, as stage-xylem.sh and leaf-xylem-session need to know it.
-# The screen as Leaf draws on it, the LED ring, and the lab unit's address over
-# the USB cable (Green Genes).
+# The screen as Leaf draws on it, the LED ring, whether there is a second
+# screen, and the lab unit's address over the USB cable (Green Genes).
 SCREEN_WIDTH=960
 SCREEN_HEIGHT=720
 LED_RING=1
+SECOND_SCREEN=0
 LAB_HOST=10.61.0.1

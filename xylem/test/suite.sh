@@ -153,7 +153,8 @@ EOF
     cp -R "$xylem" "$leaf/"
     cp "$leaf_src/scripts/validate-input-roster-policy.py" "$leaf_src/scripts/validate-logsafe-wrappers.py" "$leaf/scripts/"
     for b in jawakad jawaka-launcher jawaka-menu jawaka-osd jawaka-platformctl jawaka-inhibitctl \
-        jawaka-retroarchctl jawaka-retroarch-runner jawaka-update-runner jawaka-ledd; do
+        jawaka-retroarchctl jawaka-retroarch-runner jawaka-update-runner jawaka-ledd \
+        jawaka-second-screen; do
         : >"$JAWAKA_XYLEM_BUILD_DIR/bin/$b"
     done
     printf '# JW_OS_XYLEM\n' >"$JAWAKA_DIR/Makefile"
@@ -196,6 +197,12 @@ EOF
         check "stages the executable xylem runner ($p)" [ -x "$staged" ]
         check "the overlay wins over the stock wrapper ($p)" cmp -s "$staged" "$runner"
         check "PortMaster is opt-in ($p)" [ ! -e "$pkg/Apps/$p/PortMaster.pak" ]
+        # The second screen's program goes only to a board with two screens
+        second="$pkg/.system/leaf/platforms/$p/launcher/bin/jawaka-second-screen"
+        case $p in
+        rgdsplus) check "stages the second screen's program ($p)" [ -x "$second" ] ;;
+        *) check "stages no second-screen program ($p)" [ ! -e "$second" ] ;;
+        esac
         sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform "$p" --portmaster >"$fx/$p-pak.log" 2>&1
         check "assembles with --portmaster ($p)" [ "$?" -eq 0 ]
         check "stages PortMaster for the selected board ($p)" [ -f "$pkg/Apps/$p/PortMaster.pak/pak.json" ]
