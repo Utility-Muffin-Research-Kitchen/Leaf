@@ -152,17 +152,19 @@ EOF
         "$switcher/platform.d" "$switcher/storage-recovery/checking/0" "$switcher/boot-animation/0"
     cp -R "$xylem" "$leaf/"
     cp "$leaf_src/scripts/app-package-policy.sh" "$leaf_src/scripts/validate-input-roster-policy.py" "$leaf_src/scripts/validate-logsafe-wrappers.py" "$leaf/scripts/"
-    for spec in \
-        "CentralScrutinizer:CentralScrutinizer.pak" \
-        "Thing-File:Thing-File.pak" \
-        "Fugazi:Fugazi.pak" \
-        "joes-calibrage:Joe's Calibrage.pak"; do
-        repo=${spec%%:*}
-        pak_name=${spec#*:}
-        bdir="$XYLEM_PAKS_WORKSPACE/$repo/build/mlp1/package/$pak_name"
-        mkdir -p "$bdir/bin"
-        printf '{"name":"%s"}\n' "$repo" >"$bdir/pak.json"
-        printf 'ELF ... Leaf Gamepad ...\n' >"$bdir/bin/app"
+    for p in mlp1 rgdsplus; do
+        for spec in \
+            "CentralScrutinizer:CentralScrutinizer.pak" \
+            "Thing-File:Thing-File.pak" \
+            "Fugazi:Fugazi.pak" \
+            "joes-calibrage:Joe's Calibrage.pak"; do
+            repo=${spec%%:*}
+            pak_name=${spec#*:}
+            bdir="$XYLEM_PAKS_WORKSPACE/$repo/build/$p/package/$pak_name"
+            mkdir -p "$bdir/bin"
+            printf '{"name":"%s","platform":"%s"}\n' "$repo" "$p" >"$bdir/pak.json"
+            printf 'ELF ... Leaf Gamepad ...\n' >"$bdir/bin/app"
+        done
     done
     for b in jawakad jawaka-launcher jawaka-menu jawaka-osd jawaka-platformctl jawaka-inhibitctl \
         jawaka-retroarchctl jawaka-retroarch-runner jawaka-update-runner jawaka-ledd \
@@ -207,7 +209,7 @@ EOF
 p = sys.argv[1]
 m = json.load(open(sys.argv[2]))
 assert m["platform"] == p and m["managed_apps"] == ["shared/RetroArch.pak"], m' "$p" "$staged_platform/manifest.json"
-        sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform "$p" --pak "$XYLEM_PAKS_WORKSPACE/Thing-File/build/mlp1/package/Thing-File.pak" >"$fx/$p-pak-thingfile.log" 2>&1
+        sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform "$p" --pak "$XYLEM_PAKS_WORKSPACE/Thing-File/build/$p/package/Thing-File.pak" >"$fx/$p-pak-thingfile.log" 2>&1
         check "assembles unbundled with explicit managed --pak ($p)" [ "$?" -eq 0 ]
         check "manifest keeps explicitly staged managed pak when unbundled ($p)" \
             python3 -c 'import json, sys
@@ -216,6 +218,13 @@ m = json.load(open(sys.argv[2]))
 assert m["platform"] == p and m["managed_apps"] == [f"{p}/Thing-File.pak", "shared/RetroArch.pak"], m' "$p" "$staged_platform/manifest.json"
         sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform "$p" --bundled >"$fx/$p-bundled.log" 2>&1
         check "assembles with --bundled ($p)" [ "$?" -eq 0 ]
+        check "bundled paks carry the board's platform in pak.json ($p)" \
+            python3 -c 'import json, sys
+p = sys.argv[1]
+apps = sys.argv[2]
+for name in ("CentralScrutinizer.pak", "Thing-File.pak", "Fugazi.pak", "Joe\x27s Calibrage.pak"):
+    d = json.load(open(f"{apps}/{name}/pak.json"))
+    assert d["platform"] == p, (name, d)' "$p" "$pkg/Apps/$p"
         check "manifest with --bundled drops SSHServer.pak and keeps the board's 4 paks + shared RetroArch ($p)" \
             python3 -c 'import json, sys
 p = sys.argv[1]
@@ -240,6 +249,11 @@ assert m["platform"] == p and m["managed_apps"] == want, m' "$p" "$staged_platfo
         check "stages PortMaster for the selected board ($p)" [ -f "$pkg/Apps/$p/PortMaster.pak/pak.json" ]
         check "stages PortMaster's entry point ($p)" cmp -s "$pkg/Apps/$p/PortMaster.pak/launch-port.sh" "$pak/launch-port.sh"
     done
+    mv "$XYLEM_PAKS_WORKSPACE/Fugazi/build/rgdsplus/package/Fugazi.pak" "$fx/moved-fugazi-rgdsplus"
+    sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform rgdsplus --bundled >"$fx/missing-rgdsplus-pak.log" 2>&1
+    check "stops on --bundled when rgdsplus pak is absent (even with mlp1 built)" [ "$?" -ne 0 ]
+    check "hints PLATFORM=rgdsplus when rgdsplus pak is missing" has "$fx/missing-rgdsplus-pak.log" 'PLATFORM=rgdsplus'
+    mv "$fx/moved-fugazi-rgdsplus" "$XYLEM_PAKS_WORKSPACE/Fugazi/build/rgdsplus/package/Fugazi.pak"
     for f in defaults/retroarch.cfg manifest.json; do
         mv "$switcher/$f" "$fx/moved-aside"
         sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform mlp1 >"$fx/no-switcher-file.log" 2>&1
