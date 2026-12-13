@@ -88,9 +88,10 @@ if [ "$#" -lt 1 ]; then
 fi
 
 ROM_PATH="$1"
+PLATFORM="${PLATFORM:-mlp1}"
 PLATFORM_ROOT="${UMRK_PLATFORM_PATH:-${SYSTEM_PATH:-$SELF_DIR/../..}}"
-STATE_ROOT="${DRASTIC_STATE_ROOT:-${UMRK_INTERNAL_DATA_PATH:-${SDCARD_PATH:-/mnt/sdcard}/.umrk/mlp1}/drastic}"
-LOG_ROOT="${LOGS_PATH:-${USERDATA_PATH:-${SDCARD_PATH:-/mnt/sdcard}/.userdata/mlp1}/logs}"
+STATE_ROOT="${DRASTIC_STATE_ROOT:-${UMRK_INTERNAL_DATA_PATH:-${SDCARD_PATH:-/mnt/sdcard}/.umrk/$PLATFORM}/drastic}"
+LOG_ROOT="${LOGS_PATH:-${USERDATA_PATH:-${SDCARD_PATH:-/mnt/sdcard}/.userdata/$PLATFORM}/logs}"
 
 mkdir -p \
     "$STATE_ROOT" \
