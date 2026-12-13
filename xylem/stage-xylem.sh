@@ -47,10 +47,11 @@
 #                                                 core options and the
 #                                                 manifest. Nothing else of
 #                                                 that folder: it's stock
-#                                                 LoongOS's. A board other than
-#                                                 the MLP1 gets the same files
-#                                                 under its own id
-#                                                 (platform-defaults.py)
+#                                                 LoongOS's. Every board runs
+#                                                 platform-defaults.py, which
+#                                                 drops SSHServer.pak from
+#                                                 manifest.json and rewrites
+#                                                 mlp1 ids to PLATFORM
 #   Themes/                                       the bundled user themes
 #   Roms/ Images/ ... (empty)                     the public folders
 #
@@ -257,7 +258,7 @@ if [ "$send" = 1 ]; then
 	say "checking $host"
 	missing=$(ssh_ "mountpoint -q $CARD || echo card; for l in $LIBS; do [ -e /usr/lib/\$l ] || [ -e /lib/\$l ] || echo \$l; done; grep -q fts5 /usr/lib/libsqlite3.so.0 2>/dev/null || echo fts5") ||
 		die "can't reach $host over SSH"
-	unit=$(ssh_ 'GG_BOARD=; [ ! -f /etc/gg/board ] || . /etc/gg/board; echo "$GG_BOARD"')
+	unit=$(ssh_ 'XYLEM_BOARD=; GG_BOARD=; if [ -f /etc/xylem/board ]; then . /etc/xylem/board; echo "$XYLEM_BOARD"; elif [ -f /etc/gg/board ]; then . /etc/gg/board; echo "$GG_BOARD"; fi')
 	[ -z "$unit" ] || [ "$unit" = "$PLATFORM" ] || die "$host is a $unit, not a $PLATFORM: see --platform"
 	case $missing in
 	"") ;;
@@ -365,10 +366,6 @@ catalog=$leaf/config/retroarch/mlp1
 [ -f "$catalog/systems.json" ] && [ -f "$catalog/cores.json" ] ||
 	die "missing $catalog/systems.json or cores.json"
 cp -f "$catalog/systems.json" "$catalog/cores.json" "$platform_dir/defaults/"
-if [ "$PLATFORM" != mlp1 ]; then
-	python3 "$leaf/xylem/platform-defaults.py" "$PLATFORM" "$platform_dir" ||
-		die "could not make the MLP1's defaults $PLATFORM's"
-fi
 # Compiled UI translations, as stage/mlp1.mk does: a table with no reviewed
 # entries isn't shipped
 mkdir -p "$platform_dir/i18n"
@@ -447,6 +444,13 @@ echo "$paks" | while read -r d; do
 	mkdir -p "$pkg/Apps/$PLATFORM"
 	cp -Rf "$d" "$pkg/Apps/$PLATFORM/"
 done
+if [ "$bundled" = 1 ]; then
+	python3 "$leaf/xylem/platform-defaults.py" "$PLATFORM" "$platform_dir" ||
+		die "could not make the MLP1's defaults $PLATFORM's"
+else
+	python3 "$leaf/xylem/platform-defaults.py" --no-bundled "$PLATFORM" "$platform_dir" ||
+		die "could not make the MLP1's defaults $PLATFORM's"
+fi
 cp -f "$leaf/xylem/leaf-xylem-session" "$launcher/leaf-xylem-session"
 cp -f "$board" "$launcher/board"
 sed "s/@PLATFORM@/$PLATFORM/" "$leaf/xylem/env.sh" > "$launcher/env.sh"

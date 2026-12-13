@@ -159,9 +159,14 @@ umrk_env_default UMRK_AUDIO_DEVICE "default"
 umrk_env_default JAWAKA_AUDIO_OUTPUT "$UMRK_AUDIO_OUTPUT"
 umrk_env_default JAWAKA_AUDIO_DEVICE "$UMRK_AUDIO_DEVICE"
 
-# The display: Weston's socket where the lab images serve it (Green Genes'
-# Weston mode), every program a Wayland client of it.
-umrk_env_default XDG_RUNTIME_DIR "/run/gg/xdg"
+# The display: xylem's compositor (xylem-weston) hands XDG_RUNTIME_DIR=/run/xylem/xdg
+# and WAYLAND_DISPLAY=wayland-1 from /etc/init.d/leaf, with Beta 1's
+# /etc/gg/modes/weston at /run/gg/xdg when unset.
+_umrk_xdg=/run/gg/xdg
+if [ -f "${LEAF_XYLEM_BOARD_FILE:-/etc/xylem/board}" ] || [ -d /run/xylem/xdg ]; then
+    _umrk_xdg=/run/xylem/xdg
+fi
+umrk_env_default XDG_RUNTIME_DIR "$_umrk_xdg"
 umrk_env_default WAYLAND_DISPLAY "wayland-1"
 umrk_env_default SDL_VIDEODRIVER "wayland"
 umrk_env_default JAWAKA_DIRECT_DRM "0"
@@ -195,5 +200,5 @@ umrk_env_default CAT_STATUS_SHOW_BATTERY_LEVEL "0"
 umrk_env_default CAT_STATUS_CLOCK "24"
 umrk_env_default CAT_SHOW_HINTS "1"
 
-unset _umrk_current _umrk_s _umrk_wh
+unset _umrk_current _umrk_s _umrk_wh _umrk_xdg
 unset -f umrk_path2_valid 2>/dev/null || true

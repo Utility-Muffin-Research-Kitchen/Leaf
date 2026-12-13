@@ -151,7 +151,19 @@ EOF
         "$CATASTROPHE_DIR/res/assets" "$defaults" "$switcher/emulators/ports" "$switcher/autoconfig" \
         "$switcher/platform.d" "$switcher/storage-recovery/checking/0" "$switcher/boot-animation/0"
     cp -R "$xylem" "$leaf/"
-    cp "$leaf_src/scripts/validate-input-roster-policy.py" "$leaf_src/scripts/validate-logsafe-wrappers.py" "$leaf/scripts/"
+    cp "$leaf_src/scripts/app-package-policy.sh" "$leaf_src/scripts/validate-input-roster-policy.py" "$leaf_src/scripts/validate-logsafe-wrappers.py" "$leaf/scripts/"
+    for spec in \
+        "CentralScrutinizer:CentralScrutinizer.pak" \
+        "Thing-File:Thing-File.pak" \
+        "Fugazi:Fugazi.pak" \
+        "joes-calibrage:Joe's Calibrage.pak"; do
+        repo=${spec%%:*}
+        pak_name=${spec#*:}
+        bdir="$XYLEM_PAKS_WORKSPACE/$repo/build/mlp1/package/$pak_name"
+        mkdir -p "$bdir/bin"
+        printf '{"name":"%s"}\n' "$repo" >"$bdir/pak.json"
+        printf 'ELF ... Leaf Gamepad ...\n' >"$bdir/bin/app"
+    done
     for b in jawakad jawaka-launcher jawaka-menu jawaka-osd jawaka-platformctl jawaka-inhibitctl \
         jawaka-retroarchctl jawaka-retroarch-runner jawaka-update-runner jawaka-ledd \
         jawaka-second-screen; do
@@ -166,7 +178,7 @@ EOF
     printf '{"platform":"mlp1","cores":[]}\n' >"$catalog/cores.json"
     printf '{"platform":"mlp1","systems":[{"id":"SWITCHER"}]}\n' >"$defaults/systems.json"
     printf '{"platform":"mlp1","cores":[{"id":"switcher","platforms":["mlp1"]}]}\n' >"$defaults/cores.json"
-    printf '{"platform":"mlp1","managed_apps":[]}\n' >"$switcher/manifest.json"
+    printf '{"platform":"mlp1","managed_apps":["mlp1/SSHServer.pak","mlp1/Thing-File.pak","mlp1/CentralScrutinizer.pak","mlp1/Fugazi.pak","mlp1/Joe'\''s Calibrage.pak","shared/RetroArch.pak"]}\n' >"$switcher/manifest.json"
     printf 'stock wrapper must not ship on xylem\n' >"$switcher/emulators/ports/launch.sh"
     for f in defaults/pulse-default.pa "autoconfig/Loong Gamepad.cfg" platform.d/00-audio-init.sh \
         storage-recovery/checking/0/0.png boot-animation/0/0.png; do
@@ -190,6 +202,26 @@ EOF
         check "not the switcher's catalog ($p)" lacks "$staged_platform/defaults/cores.json" switcher
         check "RetroArch's defaults still come from the switcher ($p)" [ -f "$staged_platform/defaults/retroarch.cfg" ]
         check "so does the manifest ($p)" [ -f "$staged_platform/manifest.json" ]
+        check "manifest drops unbundled platform paks and keeps shared RetroArch ($p)" \
+            python3 -c 'import json, sys
+p = sys.argv[1]
+m = json.load(open(sys.argv[2]))
+assert m["platform"] == p and m["managed_apps"] == ["shared/RetroArch.pak"], m' "$p" "$staged_platform/manifest.json"
+        sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform "$p" --pak "$XYLEM_PAKS_WORKSPACE/Thing-File/build/mlp1/package/Thing-File.pak" >"$fx/$p-pak-thingfile.log" 2>&1
+        check "assembles unbundled with explicit managed --pak ($p)" [ "$?" -eq 0 ]
+        check "manifest keeps explicitly staged managed pak when unbundled ($p)" \
+            python3 -c 'import json, sys
+p = sys.argv[1]
+m = json.load(open(sys.argv[2]))
+assert m["platform"] == p and m["managed_apps"] == [f"{p}/Thing-File.pak", "shared/RetroArch.pak"], m' "$p" "$staged_platform/manifest.json"
+        sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform "$p" --bundled >"$fx/$p-bundled.log" 2>&1
+        check "assembles with --bundled ($p)" [ "$?" -eq 0 ]
+        check "manifest with --bundled drops SSHServer.pak and keeps the board's 4 paks + shared RetroArch ($p)" \
+            python3 -c 'import json, sys
+p = sys.argv[1]
+m = json.load(open(sys.argv[2]))
+want = [f"{p}/Thing-File.pak", f"{p}/CentralScrutinizer.pak", f"{p}/Fugazi.pak", f"{p}/Joe\x27s Calibrage.pak", "shared/RetroArch.pak"]
+assert m["platform"] == p and m["managed_apps"] == want, m' "$p" "$staged_platform/manifest.json"
         for f in defaults/pulse-default.pa "autoconfig/Loong Gamepad.cfg" platform.d/00-audio-init.sh \
             storage-recovery boot-animation; do
             check "stock's $f stays out ($p)" [ ! -e "$staged_platform/$f" ]
@@ -280,7 +312,13 @@ while [ $# -gt 0 ]; do case $1 in root@*) shift; break ;; esac; shift; done
 printf '%s\n' "$*" >>"${SSH_TEST_LOG:?}"
 case $* in
 *mountpoint*|*pidof*) exit 0 ;;
-*GG_BOARD*) echo mlp1 ;;
+*XYLEM_BOARD*|*GG_BOARD*)
+    if [ -n "${SSH_BOARD_ETC:-}" ]; then
+        cmd=$(printf '%s' "$*" | sed "s|/etc/|$SSH_BOARD_ETC/|g")
+        exec sh -c "$cmd"
+    fi
+    echo mlp1
+    ;;
 *library.db*) exec sh -c "$*" ;;
 *) exit 97 ;;
 esac
@@ -312,6 +350,38 @@ db.commit()' "$library"
     check "goes on when Pak Rat owns no PortMaster.pak" has "$SSH_TEST_LOG" init.d/leaf
     check "doesn't call the pak Pak Rat's" lacks "$fx/free.log" 'Pak Rat-owned'
     rm -rf /mnt/sdcard/.umrk
+
+    current="stage-board-names"
+    export SSH_BOARD_ETC="$fx/etc"
+    mkdir -p "$SSH_BOARD_ETC/xylem"
+    printf 'XYLEM_BOARD=rgdsplus\n' >"$SSH_BOARD_ETC/xylem/board"
+    : >"$SSH_TEST_LOG"
+    PATH="$fx/bin:$PATH" sh "$leaf/xylem/stage-xylem.sh" --no-build --platform mlp1 10.0.0.1 >"$fx/board-xylem-mismatch.log" 2>&1
+    check "/etc/xylem/board rejects a mismatched platform" [ "$?" -ne 0 ]
+    check "/etc/xylem/board reports XYLEM_BOARD" has "$fx/board-xylem-mismatch.log" 'is a rgdsplus, not a mlp1'
+    PATH="$fx/bin:$PATH" sh "$leaf/xylem/stage-xylem.sh" --no-build --platform rgdsplus 10.0.0.1 >"$fx/board-xylem-match.log" 2>&1
+    check "/etc/xylem/board accepts the matching platform" has "$SSH_TEST_LOG" init.d/leaf
+
+    rm -rf "$SSH_BOARD_ETC/xylem"
+    mkdir -p "$SSH_BOARD_ETC/gg"
+    printf 'GG_BOARD=rgdsplus\n' >"$SSH_BOARD_ETC/gg/board"
+    : >"$SSH_TEST_LOG"
+    PATH="$fx/bin:$PATH" sh "$leaf/xylem/stage-xylem.sh" --no-build --platform mlp1 10.0.0.1 >"$fx/board-gg-mismatch.log" 2>&1
+    check "/etc/gg/board fallback rejects a mismatched platform" [ "$?" -ne 0 ]
+    check "/etc/gg/board fallback reports GG_BOARD" has "$fx/board-gg-mismatch.log" 'is a rgdsplus, not a mlp1'
+    PATH="$fx/bin:$PATH" sh "$leaf/xylem/stage-xylem.sh" --no-build --platform rgdsplus 10.0.0.1 >"$fx/board-gg-match.log" 2>&1
+    check "/etc/gg/board fallback accepts the matching platform" has "$SSH_TEST_LOG" init.d/leaf
+
+    mkdir -p "$SSH_BOARD_ETC/xylem"
+    printf 'XYLEM_BOARD=mlp1\n' >"$SSH_BOARD_ETC/xylem/board"
+    : >"$SSH_TEST_LOG"
+    PATH="$fx/bin:$PATH" sh "$leaf/xylem/stage-xylem.sh" --no-build --platform rgdsplus 10.0.0.1 >"$fx/board-both-mismatch.log" 2>&1
+    check "/etc/xylem/board wins over /etc/gg/board when both exist (reject)" [ "$?" -ne 0 ]
+    check "/etc/xylem/board value wins" has "$fx/board-both-mismatch.log" 'is a mlp1, not a rgdsplus'
+    PATH="$fx/bin:$PATH" sh "$leaf/xylem/stage-xylem.sh" --no-build --platform mlp1 10.0.0.1 >"$fx/board-both-match.log" 2>&1
+    check "/etc/xylem/board wins over /etc/gg/board when both exist (accept)" has "$SSH_TEST_LOG" init.d/leaf
+    unset SSH_BOARD_ETC
+    current="stage-portmaster"
 
     printf '#!/bin/sh\nset -e\n' >"$pak/launch-port.sh"
     sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform rgdsplus --portmaster >"$fx/bad-pak.log" 2>&1
@@ -731,6 +801,48 @@ env FIXTURE="$fx" TMPDIR="$fx/tmp" LEAF_XYLEM_RUN_DIR="$fx/run" \
     LEAF_XYLEM_READY_FILE="$fx/run/ready" \
     timeout 60 /bin/sh "$l/leaf-xylem-session" start
 check "the OS's ready file is passed on to jawakad" has "$fx/env.1" "^LEAF_XYLEM_READY_FILE=$fx/run/ready\$"
+
+# ── XDG_RUNTIME_DIR from OS vs fallback selection ───────────────────────────
+setup xdg-runtime
+sed "s/@PLATFORM@/mlp1/" "${SESSION%/*}/env.sh" >"$l/env.sh"
+echo exit-to-stock >"$fx/plan"
+(unset XDG_RUNTIME_DIR; LEAF_XYLEM_BOARD_FILE="$fx/no-board" session start)
+check "XDG_RUNTIME_DIR falls back to /run/gg/xdg when board file and /run/xylem/xdg are absent" \
+    has "$fx/env.1" '^XDG_RUNTIME_DIR=/run/gg/xdg$'
+check "env.sh agrees: falls back to /run/gg/xdg when board file and /run/xylem/xdg are absent" same \
+    "$(env -i PATH="$PATH" SDCARD_PATH="$fx/root" PLATFORM=mlp1 LEAF_XYLEM_BOARD_FILE="$fx/no-board" \
+        /bin/sh -c '. "$1" && echo "$XDG_RUNTIME_DIR"' sh "$l/env.sh")" /run/gg/xdg
+printf 'XYLEM_BOARD=mlp1\n' >"$fx/xylem-board"
+echo exit-to-stock >"$fx/plan"
+(unset XDG_RUNTIME_DIR; LEAF_XYLEM_BOARD_FILE="$fx/xylem-board" session start)
+check "XDG_RUNTIME_DIR selects /run/xylem/xdg when /etc/xylem/board exists before /run/xylem/xdg" \
+    has "$fx/env.2" '^XDG_RUNTIME_DIR=/run/xylem/xdg$'
+check "env.sh agrees: selects /run/xylem/xdg when /etc/xylem/board exists before /run/xylem/xdg" same \
+    "$(env -i PATH="$PATH" SDCARD_PATH="$fx/root" PLATFORM=mlp1 LEAF_XYLEM_BOARD_FILE="$fx/xylem-board" \
+        /bin/sh -c '. "$1" && echo "$XDG_RUNTIME_DIR"' sh "$l/env.sh")" /run/xylem/xdg
+echo exit-to-stock >"$fx/plan"
+XDG_RUNTIME_DIR=/run/os/xdg LEAF_XYLEM_BOARD_FILE="$fx/xylem-board" session start
+check "XDG_RUNTIME_DIR passed from OS wins when board file exists and /run/xylem/xdg is absent" \
+    has "$fx/env.3" '^XDG_RUNTIME_DIR=/run/os/xdg$'
+created_xylem_xdg=0
+if [ ! -d /run/xylem/xdg ]; then
+    mkdir -p /run/xylem/xdg
+    created_xylem_xdg=1
+fi
+echo exit-to-stock >"$fx/plan"
+(unset XDG_RUNTIME_DIR; LEAF_XYLEM_BOARD_FILE="$fx/no-board" session start)
+check "XDG_RUNTIME_DIR defaults to /run/xylem/xdg when it exists" \
+    has "$fx/env.4" '^XDG_RUNTIME_DIR=/run/xylem/xdg$'
+check "env.sh agrees: defaults to /run/xylem/xdg when it exists" same \
+    "$(env -i PATH="$PATH" SDCARD_PATH="$fx/root" PLATFORM=mlp1 LEAF_XYLEM_BOARD_FILE="$fx/no-board" \
+        /bin/sh -c '. "$1" && echo "$XDG_RUNTIME_DIR"' sh "$l/env.sh")" /run/xylem/xdg
+echo exit-to-stock >"$fx/plan"
+XDG_RUNTIME_DIR=/run/os/xdg LEAF_XYLEM_BOARD_FILE="$fx/no-board" session start
+check "XDG_RUNTIME_DIR passed from OS wins even when /run/xylem/xdg exists" \
+    has "$fx/env.5" '^XDG_RUNTIME_DIR=/run/os/xdg$'
+if [ "$created_xylem_xdg" = 1 ]; then
+    rmdir /run/xylem/xdg /run/xylem 2>/dev/null || rm -rf /run/xylem
+fi
 
 # ── Zone files for an OS without tzdata ────────────────────────────────────
 setup zoneinfo
