@@ -34,6 +34,30 @@ assert_policy PortMaster-mlp1 PortMaster.pak pakrat
 assert_policy ScummVM-pak ScummVM.pak pakrat
 assert_policy DSperate-pak DSperate.pak pakrat
 assert_policy ssh-server SSHServer.pak release
+assert_policy Thing-File Thing-File.pak release
+assert_policy CentralScrutinizer CentralScrutinizer.pak release
+assert_policy Fugazi Fugazi.pak release
+assert_policy joes-calibrage "Joe's Calibrage.pak" release
+
+for repo in Thing-File CentralScrutinizer Fugazi joes-calibrage; do
+    leaf_app_policy "$repo" "$WORKSPACE_ROOT" rgdsplus
+    [ "$package_platform" = "rgdsplus" ] || {
+        echo "unexpected rgdsplus package_platform for $repo: $package_platform" >&2
+        exit 1
+    }
+    [ "$destination_platform" = "rgdsplus" ] || {
+        echo "unexpected rgdsplus destination_platform for $repo: $destination_platform" >&2
+        exit 1
+    }
+    [ "$package_dir" = "$WORKSPACE_ROOT/$repo/build/rgdsplus/package/$package_name" ] || {
+        echo "unexpected rgdsplus package_dir for $repo: $package_dir" >&2
+        exit 1
+    }
+done
+if leaf_app_policy ssh-server "$WORKSPACE_ROOT" rgdsplus 2>/dev/null; then
+    echo "ssh-server unexpectedly accepted rgdsplus" >&2
+    exit 1
+fi
 
 # The audits below derive their patterns from leaf_pakrat_owned_repos, so this
 # is the one place drift can hide: a repo missing from that list would quietly

@@ -13,7 +13,7 @@
 
 leaf_known_platform() {
     case "${1:-}" in
-        mlp1|tg5040|tg5050|my355|mac|shared) return 0 ;;
+        mlp1|rgdsplus|tg5040|tg5050|my355|mac|shared) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -66,6 +66,11 @@ leaf_app_policy() {
     destination_platform=
     supported_devices=
     distribution=
+
+    local target_platform="mlp1"
+    case "$device" in
+        rgdsplus) target_platform="rgdsplus" ;;
+    esac
 
     case "$app" in
         Leaf-Syncthing-Pak)
@@ -158,38 +163,38 @@ leaf_app_policy() {
             ;;
         Thing-File)
             package_target="package-platform"
-            package_platform="mlp1"
-            package_dir="$workspace_dir/Thing-File/build/mlp1/package/Thing-File.pak"
+            package_platform="$target_platform"
+            package_dir="$workspace_dir/Thing-File/build/$target_platform/package/Thing-File.pak"
             package_name="Thing-File.pak"
-            destination_platform="mlp1"
-            supported_devices="mlp1"
+            destination_platform="$target_platform"
+            supported_devices="mlp1 rgdsplus"
             distribution="release"
             ;;
         CentralScrutinizer)
             package_target="package-platform"
-            package_platform="mlp1"
-            package_dir="$workspace_dir/CentralScrutinizer/build/mlp1/package/CentralScrutinizer.pak"
+            package_platform="$target_platform"
+            package_dir="$workspace_dir/CentralScrutinizer/build/$target_platform/package/CentralScrutinizer.pak"
             package_name="CentralScrutinizer.pak"
-            destination_platform="mlp1"
-            supported_devices="mlp1"
+            destination_platform="$target_platform"
+            supported_devices="mlp1 rgdsplus"
             distribution="release"
             ;;
         Fugazi)
             package_target="package-platform"
-            package_platform="mlp1"
-            package_dir="$workspace_dir/Fugazi/build/mlp1/package/Fugazi.pak"
+            package_platform="$target_platform"
+            package_dir="$workspace_dir/Fugazi/build/$target_platform/package/Fugazi.pak"
             package_name="Fugazi.pak"
-            destination_platform="mlp1"
-            supported_devices="mlp1"
+            destination_platform="$target_platform"
+            supported_devices="mlp1 rgdsplus"
             distribution="release"
             ;;
         joes-calibrage)
             package_target="package-platform"
-            package_platform="mlp1"
-            package_dir="$workspace_dir/joes-calibrage/build/mlp1/package/Joe's Calibrage.pak"
+            package_platform="$target_platform"
+            package_dir="$workspace_dir/joes-calibrage/build/$target_platform/package/Joe's Calibrage.pak"
             package_name="Joe's Calibrage.pak"
-            destination_platform="mlp1"
-            supported_devices="mlp1"
+            destination_platform="$target_platform"
+            supported_devices="mlp1 rgdsplus"
             distribution="release"
             ;;
         retroarch-builds)

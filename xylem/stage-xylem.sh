@@ -286,11 +286,11 @@ fi
 # ── Bundled paks ────────────────────────────────────────────────────────────
 if [ "$bundled" = 1 ]; then
 	for app in $BUNDLED_APPS; do
-		dir=$(bash -c '. "$1" && leaf_app_policy "$2" "$3" mlp1 && printf "%s\n" "$package_dir"' \
-			sh "$leaf/scripts/app-package-policy.sh" "$app" "$PAKS_WORKSPACE") ||
+		dir=$(bash -c '. "$1" && leaf_app_policy "$2" "$3" "$4" && printf "%s\n" "$package_dir"' \
+			sh "$leaf/scripts/app-package-policy.sh" "$app" "$PAKS_WORKSPACE" "$PLATFORM") ||
 			die "no package policy for $app"
 		[ -f "$dir/pak.json" ] ||
-			die "no build of $app at $dir (make -C $PAKS_WORKSPACE/$app package-platform PLATFORM=mlp1, against Catastrophe xylem)"
+			die "no build of $app at $dir (make -C $PAKS_WORKSPACE/$app package-platform PLATFORM=$PLATFORM, against Catastrophe xylem)"
 		case " $BUNDLED_CATASTROPHE_APPS " in
 		*" $app "*)
 			grep -q -a 'Leaf Gamepad' "$dir"/bin/* 2> /dev/null ||
