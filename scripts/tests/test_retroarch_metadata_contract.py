@@ -21,18 +21,12 @@ UMRK_ROOT = LEAF_ROOT.parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
 import retroarch_generate_metadata as generator  # noqa: E402
+import retroarch_inventory  # noqa: E402
 import retroarch_validate_package as validator  # noqa: E402
 
 
 GENERATED_DIR = LEAF_ROOT / "config/retroarch/mlp1"
-DEVICE_DEFAULTS_DIR = (
-    Path(
-        os.environ.get(
-            "LAUNCHER_SWITCHER_DIR", UMRK_ROOT / "miniloong-launcher-switcher"
-        )
-    )
-    / "device/mlp1/defaults"
-)
+DEVICE_DEFAULTS_DIR = GENERATED_DIR
 FAST_UMRK_TEMPLATE = (
     DEVICE_DEFAULTS_DIR
     / "retroarch/core-options/FlyCast Fast UMRK/FlyCast Fast UMRK.opt"
@@ -548,13 +542,74 @@ class CanonicalCatalogTests(unittest.TestCase):
             {core_id: generated_by_id[core_id]["config_folder"] for core_id in expected},
         )
 
-    def test_generated_and_device_defaults_are_identical(self) -> None:
-        for file_name in ("cores.json", "systems.json"):
-            self.assertEqual(
-                (GENERATED_DIR / file_name).read_bytes(),
-                (DEVICE_DEFAULTS_DIR / file_name).read_bytes(),
-                file_name,
+    def test_leaf_owns_mlp1_defaults_and_manifest(self) -> None:
+        owned = (
+            "cores.json",
+            "systems.json",
+            "arcade_names.txt",
+            "retroarch.cfg",
+            "manifest.json",
+            "retroarch/core-options/FlyCast Fast UMRK/FlyCast Fast UMRK.opt",
+        )
+        for rel_path in owned:
+            path = GENERATED_DIR / rel_path
+            self.assertTrue(path.is_file(), path)
+            self.assertGreater(path.stat().st_size, 0, path)
+
+        manifest = load_json(GENERATED_DIR / "manifest.json")
+        self.assertEqual("mlp1", manifest.get("platform"))
+
+    def test_switcher_copies_do_not_drift_while_present(self) -> None:
+        switcher_dir = (
+            Path(
+                os.environ.get(
+                    "LAUNCHER_SWITCHER_DIR",
+                    UMRK_ROOT / "miniloong-launcher-switcher",
+                )
             )
+            / "device/mlp1"
+        )
+        if not switcher_dir.is_dir():
+            self.skipTest(f"switcher checkout absent: {switcher_dir}")
+
+        shared_files = (
+            ("defaults/cores.json", "cores.json"),
+            ("defaults/systems.json", "systems.json"),
+            ("defaults/arcade_names.txt", "arcade_names.txt"),
+            ("defaults/retroarch.cfg", "retroarch.cfg"),
+            (
+                "defaults/retroarch/core-options/FlyCast Fast UMRK/FlyCast Fast UMRK.opt",
+                "retroarch/core-options/FlyCast Fast UMRK/FlyCast Fast UMRK.opt",
+            ),
+            ("manifest.json", "manifest.json"),
+        )
+        checked = 0
+        for switcher_rel, leaf_rel in shared_files:
+            switcher_path = switcher_dir / switcher_rel
+            if not switcher_path.is_file():
+                continue
+            checked += 1
+            with self.subTest(file=switcher_rel):
+                self.assertEqual(
+                    (GENERATED_DIR / leaf_rel).read_bytes(),
+                    switcher_path.read_bytes(),
+                    switcher_rel,
+                )
+        if checked == 0:
+            self.skipTest(f"no legacy switcher copies present under {switcher_dir}")
+
+    def test_inventory_umrk_reads_leaf_defaults_without_switcher(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            warnings: list[str] = []
+            umrk = retroarch_inventory.inventory_umrk(Path(directory), warnings)
+        self.assertEqual([], warnings)
+        self.assertGreater(umrk["mapping_count"], 0)
+        self.assertEqual(
+            str((GENERATED_DIR / "cores.json").resolve()), umrk["cores_json"]
+        )
+        self.assertEqual(
+            str((GENERATED_DIR / "systems.json").resolve()), umrk["systems_json"]
+        )
 
     def test_system_v2_owners_are_exact_and_ambiguous_systems_are_unset(self) -> None:
         systems = load_json(GENERATED_DIR / "systems.json")

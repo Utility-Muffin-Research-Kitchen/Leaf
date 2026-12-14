@@ -1,0 +1,26 @@
+{
+  "platform": "mlp1",
+  "version": "0.0.1-poc",
+  "artifact_format": "directory",
+  "retroarch_bin_relpath": "bin/retroarch",
+  "cores_dir_relpath": "cores",
+  "info_dir_relpath": "info",
+  "shaders_dir_relpath": "shaders",
+  "defaults_dir_relpath": "defaults",
+  "theme_dir_relpath": "../../launcher/res/themes",
+  "managed_apps": [
+    "mlp1/SSHServer.pak",
+    "mlp1/Thing-File.pak",
+    "mlp1/CentralScrutinizer.pak",
+    "mlp1/Fugazi.pak",
+    "mlp1/Joe's Calibrage.pak",
+    "shared/RetroArch.pak"
+  ],
+  "source_repos": {
+    "launcher": "Jawaka",
+    "switcher": "miniloong-launcher-switcher",
+    "ui": "Catastrophe",
+    "retroarch": "retroarch-builds",
+    "cores": "Cores-spruce"
+  }
+}

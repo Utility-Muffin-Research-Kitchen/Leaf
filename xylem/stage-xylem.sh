@@ -38,18 +38,14 @@
 #                                                 (the Ports runner and the
 #                                                 Leaf Gamepad's RetroArch
 #                                                 autoconfig). The catalog
-#                                                 (systems.json, cores.json) is
-#                                                 Leaf's config/retroarch/mlp1;
-#                                                 the others still come from
-#                                                 the switcher's device/mlp1:
-#                                                 retroarch.cfg, the arcade
-#                                                 names, the FlyCast Fast UMRK
-#                                                 core options and the
-#                                                 manifest. Nothing else of
-#                                                 that folder: it's stock
-#                                                 LoongOS's. Every board runs
-#                                                 platform-defaults.py, which
-#                                                 drops SSHServer.pak from
+#                                                 (defaults/ and manifest.json) is
+#                                                 Leaf's config/retroarch/mlp1:
+#                                                 systems.json, cores.json,
+#                                                 retroarch.cfg, arcade_names.txt,
+#                                                 the FlyCast Fast UMRK core
+#                                                 options and manifest.json.
+#                                                 Every board runs platform-defaults.py,
+#                                                 which drops SSHServer.pak from
 #                                                 manifest.json and rewrites
 #                                                 mlp1 ids to PLATFORM
 #   Themes/                                       the bundled user themes
@@ -104,11 +100,10 @@
 # waits for the launcher to come up (--no-wait: doesn't wait). On an image
 # without the hook it says how to start the session by hand.
 #
-# Builds with the sibling checkouts (JAWAKA_DIR, CATASTROPHE_DIR,
-# LAUNCHER_SWITCHER_DIR; by default next to this repo, or under
-# LEAF_WORKSPACE_DIR), Jawaka and Catastrophe on their xylem branches, in
-# the MLP1 toolchain image (TOOLCHAIN_IMAGE). The payload is assembled in
-# build/stage/PLATFORM-xylem/package.
+# Builds with the sibling checkouts (JAWAKA_DIR, CATASTROPHE_DIR; by default
+# next to this repo, or under LEAF_WORKSPACE_DIR), Jawaka and Catastrophe on
+# their xylem branches, in the MLP1 toolchain image (TOOLCHAIN_IMAGE). The
+# payload is assembled in build/stage/PLATFORM-xylem/package.
 set -eu
 
 build=1
@@ -154,13 +149,10 @@ host=${host:-${LEAF_XYLEM_HOST:-$LAB_HOST}}
 workspace=${LEAF_WORKSPACE_DIR:-$(cd "$leaf/.." && pwd)}
 JAWAKA_DIR=${JAWAKA_DIR:-$workspace/Jawaka}
 CATASTROPHE_DIR=${CATASTROPHE_DIR:-$workspace/Catastrophe}
-LAUNCHER_SWITCHER_DIR=${LAUNCHER_SWITCHER_DIR:-$workspace/miniloong-launcher-switcher}
 TOOLCHAIN_IMAGE=${TOOLCHAIN_IMAGE:-ghcr.io/utility-muffin-research-kitchen/mlp1-toolchain:local}
 CARD=/mnt/sdcard
 # A Jawaka build with OS=xylem goes to its own folder
 JAWAKA_BUILD_DIR=${JAWAKA_XYLEM_BUILD_DIR:-$JAWAKA_DIR/build/$PLATFORM-xylem}
-# Every board's defaults come from the MLP1's
-OVERLAY=$LAUNCHER_SWITCHER_DIR/device/mlp1
 
 out=$leaf/build/stage/$PLATFORM-xylem
 pkg=$out/package
@@ -232,12 +224,14 @@ for e in $emulators; do
 	fi
 done
 
-for d in "$JAWAKA_DIR" "$CATASTROPHE_DIR" "$OVERLAY"; do
-	[ -d "$d" ] || die "no checkout at $d (set JAWAKA_DIR, CATASTROPHE_DIR, LAUNCHER_SWITCHER_DIR)"
+for d in "$JAWAKA_DIR" "$CATASTROPHE_DIR"; do
+	[ -d "$d" ] || die "no checkout at $d (set JAWAKA_DIR, CATASTROPHE_DIR)"
 done
-# The switcher's files every payload still needs, which a wrong checkout lacks
-[ -f "$OVERLAY/defaults/retroarch.cfg" ] && [ -f "$OVERLAY/manifest.json" ] ||
-	die "no defaults/retroarch.cfg or manifest.json in $OVERLAY (set LAUNCHER_SWITCHER_DIR)"
+catalog=$leaf/config/retroarch/mlp1
+for f in systems.json cores.json retroarch.cfg arcade_names.txt manifest.json \
+	"retroarch/core-options/FlyCast Fast UMRK/FlyCast Fast UMRK.opt"; do
+	[ -f "$catalog/$f" ] || die "missing $catalog/$f"
+done
 grep -q 'JW_OS_XYLEM' "$JAWAKA_DIR/Makefile" || die "$JAWAKA_DIR has no OS=xylem build: use Jawaka's xylem branch"
 [ -f "$JAWAKA_DIR/ports/$PLATFORM/Makefile" ] || die "$JAWAKA_DIR doesn't build for $PLATFORM: use Jawaka's xylem branch"
 
@@ -348,24 +342,13 @@ fi
 cp -Rf "$CATASTROPHE_DIR/res/fonts" "$launcher/res/"
 cp -f "$CATASTROPHE_DIR/res/font.ttf" "$launcher/res/font.ttf"
 cp -Rf "$CATASTROPHE_DIR/res/assets" "$launcher/res/assets"
-# The switcher's defaults and manifest, the same on every board. The rest of
-# its folder is stock LoongOS's and nothing on xylem reads it: the stock pad's
-# autoconfig, PulseAudio's files, the platform.d hooks, the storage-recovery
-# pictures and the boot animation.
-mkdir -p "$platform_dir/defaults"
-(cd "$OVERLAY" && find ./defaults ./manifest.json -type f -print) | while read -r f; do
-	case $f in
-	./defaults/pulse-*) continue ;; # stock's PulseAudio
-	./defaults/systems.json|./defaults/cores.json) continue ;; # Leaf's, below
-	esac
-	mkdir -p "$platform_dir/$(dirname "$f")"
-	cp -f "$OVERLAY/$f" "$platform_dir/$f"
+# Leaf's shared defaults and manifest from config/retroarch/mlp1.
+mkdir -p "$platform_dir/defaults/retroarch/core-options/FlyCast Fast UMRK"
+for f in systems.json cores.json retroarch.cfg arcade_names.txt \
+	"retroarch/core-options/FlyCast Fast UMRK/FlyCast Fast UMRK.opt"; do
+	cp -f "$catalog/$f" "$platform_dir/defaults/$f"
 done
-# The catalog is Leaf's: its generator writes config/retroarch/mlp1
-catalog=$leaf/config/retroarch/mlp1
-[ -f "$catalog/systems.json" ] && [ -f "$catalog/cores.json" ] ||
-	die "missing $catalog/systems.json or cores.json"
-cp -f "$catalog/systems.json" "$catalog/cores.json" "$platform_dir/defaults/"
+cp -f "$catalog/manifest.json" "$platform_dir/manifest.json"
 # Compiled UI translations, as stage/mlp1.mk does: a table with no reviewed
 # entries isn't shipped
 mkdir -p "$platform_dir/i18n"

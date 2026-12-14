@@ -90,8 +90,11 @@ def list_names(path: Path, pattern: str) -> list[str]:
 
 
 def inventory_umrk(root: Path, warnings: list[str]) -> dict[str, Any]:
-    cores_json_path = root / "miniloong-launcher-switcher/device/mlp1/defaults/cores.json"
-    systems_json_path = root / "miniloong-launcher-switcher/device/mlp1/defaults/systems.json"
+    metadata_dir = leaf_repo_from_script() / "config/retroarch/mlp1"
+    if not (metadata_dir / "cores.json").is_file():
+        metadata_dir = root / "Leaf/config/retroarch/mlp1"
+    cores_json_path = metadata_dir / "cores.json"
+    systems_json_path = metadata_dir / "systems.json"
     cores_json = load_json(cores_json_path, warnings) or {}
 
     core_dir = root / "Cores-spruce/output/mlp1/cores"
