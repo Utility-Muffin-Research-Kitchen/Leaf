@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 """Adapt a payload's defaults and manifest for a xylem board.
 
-The catalog (defaults/systems.json and cores.json) is the MLP1's, from Leaf's
-config/retroarch/mlp1, and the manifest is the MLP1's, from
-miniloong-launcher-switcher's device/mlp1. The other boards run the same
-binaries from the same layout, so theirs are the same files under their own
-platform id, which Jawaka checks before it reads them.
+The defaults and manifest come from Leaf's config/retroarch/mlp1. The other
+boards run the same binaries from the same layout, so theirs are the same
+files under their own platform id, which Jawaka checks before it reads them.
 
 On every xylem board, SSH is provided by the OS (xylem-ssh) rather than
 SSHServer.pak, while the other bundled paks live under <platform>/ alongside

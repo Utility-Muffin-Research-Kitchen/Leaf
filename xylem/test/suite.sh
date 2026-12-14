@@ -142,14 +142,12 @@ EOF
     fx="$BASE/stage"
     leaf="$fx/leaf"
     export JAWAKA_DIR="$fx/jawaka" JAWAKA_XYLEM_BUILD_DIR="$fx/jawaka-build"
-    export CATASTROPHE_DIR="$fx/catastrophe" LAUNCHER_SWITCHER_DIR="$fx/switcher"
+    export CATASTROPHE_DIR="$fx/catastrophe"
     export XYLEM_PAKS_WORKSPACE="$fx/paks"
-    switcher="$LAUNCHER_SWITCHER_DIR/device/mlp1"
-    defaults="$switcher/defaults"
     catalog="$leaf/config/retroarch/mlp1"
-    mkdir -p "$leaf/scripts" "$catalog" "$JAWAKA_DIR" "$JAWAKA_XYLEM_BUILD_DIR/bin" "$CATASTROPHE_DIR/res/fonts" \
-        "$CATASTROPHE_DIR/res/assets" "$defaults" "$switcher/emulators/ports" "$switcher/autoconfig" \
-        "$switcher/platform.d" "$switcher/storage-recovery/checking/0" "$switcher/boot-animation/0"
+    mkdir -p "$leaf/scripts" "$catalog/retroarch/core-options/FlyCast Fast UMRK" \
+        "$JAWAKA_DIR" "$JAWAKA_XYLEM_BUILD_DIR/bin" "$CATASTROPHE_DIR/res/fonts" \
+        "$CATASTROPHE_DIR/res/assets"
     cp -R "$xylem" "$leaf/"
     cp "$leaf_src/scripts/app-package-policy.sh" "$leaf_src/scripts/validate-input-roster-policy.py" "$leaf_src/scripts/validate-logsafe-wrappers.py" "$leaf/scripts/"
     for p in mlp1 rgdsplus; do
@@ -174,18 +172,12 @@ EOF
     printf '# JW_OS_XYLEM\n' >"$JAWAKA_DIR/Makefile"
     for s in 1 2 3 4; do : >"$CATASTROPHE_DIR/res/assets/assets@${s}x.png"; done
     : >"$CATASTROPHE_DIR/res/font.ttf"
-    : >"$defaults/retroarch.cfg"
-    # The catalog is Leaf's; the switcher's copy and its stock-only files stay out
+    : >"$catalog/retroarch.cfg"
+    : >"$catalog/arcade_names.txt"
+    : >"$catalog/retroarch/core-options/FlyCast Fast UMRK/FlyCast Fast UMRK.opt"
     printf '{"platform":"mlp1","systems":[{"id":"LEAF"}]}\n' >"$catalog/systems.json"
     printf '{"platform":"mlp1","cores":[]}\n' >"$catalog/cores.json"
-    printf '{"platform":"mlp1","systems":[{"id":"SWITCHER"}]}\n' >"$defaults/systems.json"
-    printf '{"platform":"mlp1","cores":[{"id":"switcher","platforms":["mlp1"]}]}\n' >"$defaults/cores.json"
-    printf '{"platform":"mlp1","managed_apps":["mlp1/SSHServer.pak","mlp1/Thing-File.pak","mlp1/CentralScrutinizer.pak","mlp1/Fugazi.pak","mlp1/Joe'\''s Calibrage.pak","shared/RetroArch.pak"]}\n' >"$switcher/manifest.json"
-    printf 'stock wrapper must not ship on xylem\n' >"$switcher/emulators/ports/launch.sh"
-    for f in defaults/pulse-default.pa "autoconfig/Loong Gamepad.cfg" platform.d/00-audio-init.sh \
-        storage-recovery/checking/0/0.png boot-animation/0/0.png; do
-        : >"$switcher/$f"
-    done
+    printf '{"platform":"mlp1","managed_apps":["mlp1/SSHServer.pak","mlp1/Thing-File.pak","mlp1/CentralScrutinizer.pak","mlp1/Fugazi.pak","mlp1/Joe'\''s Calibrage.pak","shared/RetroArch.pak"]}\n' >"$catalog/manifest.json"
     for p in mlp1 rgdsplus; do
         mkdir -p "$JAWAKA_DIR/ports/$p"
         : >"$JAWAKA_DIR/ports/$p/Makefile"
@@ -201,8 +193,9 @@ EOF
         check "assembles without --games or --portmaster ($p)" [ "$?" -eq 0 ]
         staged_platform="$pkg/.system/leaf/platforms/$p"
         check "the catalog is Leaf's ($p)" has "$staged_platform/defaults/systems.json" LEAF
-        check "not the switcher's catalog ($p)" lacks "$staged_platform/defaults/cores.json" switcher
-        check "RetroArch's defaults still come from the switcher ($p)" [ -f "$staged_platform/defaults/retroarch.cfg" ]
+        check "RetroArch's defaults come from Leaf ($p)" [ -f "$staged_platform/defaults/retroarch.cfg" ]
+        check "arcade names come from Leaf ($p)" [ -f "$staged_platform/defaults/arcade_names.txt" ]
+        check "FlyCast core options come from Leaf ($p)" [ -f "$staged_platform/defaults/retroarch/core-options/FlyCast Fast UMRK/FlyCast Fast UMRK.opt" ]
         check "so does the manifest ($p)" [ -f "$staged_platform/manifest.json" ]
         check "manifest drops unbundled platform paks and keeps shared RetroArch ($p)" \
             python3 -c 'import json, sys
@@ -231,12 +224,8 @@ p = sys.argv[1]
 m = json.load(open(sys.argv[2]))
 want = [f"{p}/Thing-File.pak", f"{p}/CentralScrutinizer.pak", f"{p}/Fugazi.pak", f"{p}/Joe\x27s Calibrage.pak", "shared/RetroArch.pak"]
 assert m["platform"] == p and m["managed_apps"] == want, m' "$p" "$staged_platform/manifest.json"
-        for f in defaults/pulse-default.pa "autoconfig/Loong Gamepad.cfg" platform.d/00-audio-init.sh \
-            storage-recovery boot-animation; do
-            check "stock's $f stays out ($p)" [ ! -e "$staged_platform/$f" ]
-        done
         check "stages the executable xylem runner ($p)" [ -x "$staged" ]
-        check "the overlay wins over the stock wrapper ($p)" cmp -s "$staged" "$runner"
+        check "stages the runner cleanly ($p)" cmp -s "$staged" "$runner"
         check "PortMaster is opt-in ($p)" [ ! -e "$pkg/Apps/$p/PortMaster.pak" ]
         # The second screen's program goes only to a board with two screens
         second="$pkg/.system/leaf/platforms/$p/launcher/bin/jawaka-second-screen"
@@ -254,12 +243,12 @@ assert m["platform"] == p and m["managed_apps"] == want, m' "$p" "$staged_platfo
     check "stops on --bundled when rgdsplus pak is absent (even with mlp1 built)" [ "$?" -ne 0 ]
     check "hints PLATFORM=rgdsplus when rgdsplus pak is missing" has "$fx/missing-rgdsplus-pak.log" 'PLATFORM=rgdsplus'
     mv "$fx/moved-fugazi-rgdsplus" "$XYLEM_PAKS_WORKSPACE/Fugazi/build/rgdsplus/package/Fugazi.pak"
-    for f in defaults/retroarch.cfg manifest.json; do
-        mv "$switcher/$f" "$fx/moved-aside"
-        sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform mlp1 >"$fx/no-switcher-file.log" 2>&1
-        check "stops without the switcher's $f" [ "$?" -ne 0 ]
-        check "points at LAUNCHER_SWITCHER_DIR ($f)" has "$fx/no-switcher-file.log" LAUNCHER_SWITCHER_DIR
-        mv "$fx/moved-aside" "$switcher/$f"
+    for f in retroarch.cfg manifest.json; do
+        mv "$catalog/$f" "$fx/moved-aside"
+        sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform mlp1 >"$fx/no-defaults-file.log" 2>&1
+        check "stops without Leaf's $f" [ "$?" -ne 0 ]
+        check "names the missing file ($f)" has "$fx/no-defaults-file.log" "$f"
+        mv "$fx/moved-aside" "$catalog/$f"
     done
     zi="$leaf/build/stage/mlp1-xylem/package/.system/leaf/platforms/mlp1/launcher/zoneinfo"
     check "stages Leaf's zone files" cmp -s "$zi/Europe/Paris" "$leaf/xylem/zoneinfo/Europe/Paris"
