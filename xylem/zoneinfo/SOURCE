@@ -1,0 +1,4 @@
+# The zones of Leaf's Time Zone list, from the MLP1 toolchain image (xylem/make-zoneinfo.sh)
+tzdata 2026a
+package tzdata 2026a-0ubuntu0.24.04.1
+image sha256:66aac16fb8b07e663c9b4d66970f272df195a6eba98dfad8286eabbaa617faf9

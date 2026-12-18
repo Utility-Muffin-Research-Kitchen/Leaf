@@ -1,0 +1,170 @@
+#!/bin/sh
+# make-xylem-zip.sh: Leaf for xylem as one zip, for a tester to copy to a
+# unit's LEAF drive. At its next start the OS unpacks it (Green Genes'
+# /etc/init.d/leaf): no SSH, no computer beyond the copy.
+#
+#   xylem/make-xylem-zip.sh [--platform mlp1|rgdsplus] [stage-xylem options]
+#
+# The zip holds the tree `make xylem-stage` puts on the card, built and
+# assembled by stage-xylem.sh --assemble-only with the options given (the
+# Makefile's xylem-zip passes --games --bundled --cores all --emulators all;
+# it refuses --portmaster, which is for lab staging: PortMaster reaches units
+# through Pak Rat), plus
+#
+#   .system/leaf/platforms/PLATFORM/launcher/xylem-release
+#
+# which the installer reads first: version= (shown on the unit's screen),
+# build= (seconds since 1970, UTC; a zip with a higher build than the one
+# installed replaces it), platform= (the board it's for). It lives in
+# launcher/, which make xylem-stage replaces, so a card staged over SSH
+# afterwards has no release and takes any zip.
+#
+# Out: build/release/xylem/Leaf-VERSION-xylem-PLATFORM.zip and SHA256SUMS.
+# VERSION is LEAF_RELEASE_VERSION, else the newest Leaf release this commit
+# contains (its v X.Y.Z tag) with the date and commit after it:
+# 0.14.0+xylem.20261210.gabc1234. It must start with X.Y.Z either way: the
+# installer writes it into release.json, and Pak Rat and the paks' own checks
+# of min_leaf_version read only that. A date-and-commit version, as stock's dev
+# zips have, fails every such check closed (xylem beta 1: Pak Rat offered no
+# gated pak, and RAOfflineProxy said Leaf was too old). With no release tag in
+# the history (a shallow clone), pass LEAF_RELEASE_VERSION.
+#
+#   xylem/make-xylem-zip.sh --print-version   prints the version and stops
+#
+# What the OS's BusyBox unzip can read is the limit: plain deflate, no zip64
+# (it stops at a zip64 record with "short read"), so under 65,535 entries and
+# 4 GiB. The finished zip is checked for that, and as stock's release zips
+# are: no user data roots, no Nintendo DS BIOS, no Python bytecode, no links.
+#
+# TOOLCHAIN_IMAGE must be an image ID (sha256:...), as stock's beta and
+# stable zips need: a tag can name another image tomorrow.
+set -eu
+
+leaf=$(cd "$(dirname "$0")/.." && pwd)
+PLATFORM=mlp1
+print_version=0
+prev=
+for a in "$@"; do
+	[ "$prev" != --platform ] || PLATFORM=$a
+	[ "$a" != --print-version ] || print_version=1
+	[ "$a" != --portmaster ] || {
+		echo "make-xylem-zip: --portmaster is for lab staging: PortMaster reaches units through Pak Rat (org.umrk.portmaster-xylem)" >&2
+		exit 2
+	}
+	prev=$a
+done
+case $PLATFORM in
+""|*[!a-z0-9]*) echo "make-xylem-zip: bad platform '$PLATFORM'" >&2; exit 2 ;;
+esac
+
+die() { echo "make-xylem-zip: $*" >&2; exit 1; }
+say() { echo "make-xylem-zip: $*"; }
+
+if [ -n "${LEAF_RELEASE_VERSION:-}" ]; then
+	version=$LEAF_RELEASE_VERSION
+else
+	tag=$(git -C "$leaf" describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' HEAD 2> /dev/null) ||
+		die "no Leaf release tag (vX.Y.Z) in this commit's history: pass LEAF_RELEASE_VERSION=X.Y.Z..."
+	base=$(echo "$tag" | sed -n 's/^v\([0-9]\{1,4\}\.[0-9]\{1,4\}\.[0-9]\{1,4\}\).*$/\1/p')
+	[ -n "$base" ] || die "can't read X.Y.Z from the release tag $tag: pass LEAF_RELEASE_VERSION"
+	sha=$(git -C "$leaf" rev-parse --short HEAD)
+	version=$base+xylem.$(date -u +%Y%m%d).g$sha
+fi
+case $version in
+""|.*|*[!A-Za-z0-9._+-]*) die "LEAF_RELEASE_VERSION '$version' isn't safe in a file name" ;;
+esac
+# What release.json's readers parse: X.Y.Z, then nothing, or anything that
+# starts with neither a digit nor a dot (-beta.1, +xylem...)
+echo "$version" | grep -Eq '^v?[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}([^0-9.].*)?$' ||
+	die "version '$version' doesn't start with X.Y.Z: Pak Rat and the paks' min_leaf_version checks would refuse it (pass LEAF_RELEASE_VERSION=X.Y.Z...)"
+if [ "$print_version" = 1 ]; then
+	echo "$version"
+	exit 0
+fi
+
+TOOLCHAIN_IMAGE=${TOOLCHAIN_IMAGE:-}
+case $TOOLCHAIN_IMAGE in
+sha256:????????????????????????????????????????????????????????????????) ;;
+*) die "TOOLCHAIN_IMAGE must be the toolchain's image ID (sha256:...), not '${TOOLCHAIN_IMAGE}'" ;;
+esac
+command -v zip > /dev/null || die "zip not found"
+
+out=$leaf/build/release/xylem
+pkg=$leaf/build/stage/$PLATFORM-xylem/package
+zip=$out/Leaf-$version-xylem-$PLATFORM.zip
+release=.system/leaf/platforms/$PLATFORM/launcher/xylem-release
+
+TOOLCHAIN_IMAGE=$TOOLCHAIN_IMAGE sh "$leaf/xylem/stage-xylem.sh" --assemble-only "$@"
+[ -f "$pkg/.system/leaf/platforms/$PLATFORM/launcher/leaf-xylem-session" ] ||
+	die "stage-xylem.sh left no payload in $pkg"
+
+{
+	echo "# Leaf for xylem: what the OS's installer reads (xylem/make-xylem-zip.sh)"
+	echo "version=$version"
+	echo "build=$(date +%s)"
+	echo "platform=$PLATFORM"
+	echo "toolchain=$TOOLCHAIN_IMAGE"
+} > "$pkg/$release"
+
+mkdir -p "$out"
+rm -f "$zip"
+say "zipping $pkg"
+# The release first, so the installer finds it at the start of the zip; no
+# extra attributes (-X); never macOS's metadata files
+(
+	cd "$pkg"
+	zip -q -X "$zip" "$release"
+	zip -q -X -r "$zip" . -x "$release" -x '*.DS_Store' -x '._*' -x '*/._*'
+)
+
+python3 - "$zip" "$release" << 'EOF' || { rm -f "$zip"; die "refusing $zip"; }
+import re, stat, sys, zipfile
+
+path, release = sys.argv[1], sys.argv[2]
+bad = []
+with zipfile.ZipFile(path) as z:
+    infos = z.infolist()
+    if infos[0].filename != release:
+        bad.append(f"{release} isn't the first entry")
+    if len(infos) >= 65535:
+        bad.append(f"{len(infos)} entries: zip64, which BusyBox unzip can't read")
+    total = 0
+    for i in infos:
+        n = i.filename
+        total += i.file_size
+        if i.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+            bad.append(f"{n}: compression {i.compress_type}")
+        extra, ids = i.extra, []
+        while len(extra) >= 4:
+            ids.append(int.from_bytes(extra[:2], "little"))
+            extra = extra[4 + int.from_bytes(extra[2:4], "little"):]
+        if (i.file_size >= 0xFFFFFFFF or i.compress_size >= 0xFFFFFFFF or
+                i.header_offset >= 0xFFFFFFFF or 1 in ids):
+            bad.append(f"{n}: needs zip64")
+        if stat.S_ISLNK(i.external_attr >> 16):
+            bad.append(f"{n}: a link (the card is exFAT)")
+        if n.startswith("/") or ".." in n.split("/"):
+            bad.append(f"{n}: outside the card")
+        if re.match(r"(\.userdata|\.umrk)(/|$)", n) or re.search(r"platforms/[^/]+/(state|userdata)(/|$)", n):
+            bad.append(f"{n}: user data, which a zip never carries")
+        if re.search(r"(^|/)(nds_bios_arm7\.bin|nds_bios_arm9\.bin|nds_firmware\.bin)$", n):
+            bad.append(f"{n}: Nintendo DS BIOS or firmware")
+        if re.search(r"(^|/)__pycache__(/|$)|\.py[co]$", n):
+            bad.append(f"{n}: Python bytecode")
+    with open(path, "rb") as f:
+        f.seek(0, 2)
+        f.seek(max(0, f.tell() - 4096))
+        if b"PK\x06\x06" in f.read():
+            bad.append("a zip64 end record")
+for b in bad[:20]:
+    print("  " + b, file=sys.stderr)
+if bad:
+    sys.exit(1)
+print(f"make-xylem-zip: {len(infos)} entries, {total // 1048576} MiB unpacked")
+EOF
+
+(cd "$out" && if command -v sha256sum > /dev/null; then sha256sum "${zip##*/}"; else shasum -a 256 "${zip##*/}"; fi) > "$out/SHA256SUMS.tmp"
+grep -v " ${zip##*/}\$" "$out/SHA256SUMS" 2> /dev/null >> "$out/SHA256SUMS.tmp" || true
+mv "$out/SHA256SUMS.tmp" "$out/SHA256SUMS"
+say "wrote $zip ($(($(wc -c < "$zip") / 1048576)) MiB)"
+say "copy it to the LEAF drive and restart the unit"

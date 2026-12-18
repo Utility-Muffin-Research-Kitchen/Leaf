@@ -98,6 +98,196 @@ make stage DEVICE=mlp1 TOOLCHAIN_IMAGE="$toolchain_image"
 `make doctor` checks ADB and the device, so use it for staging rather than the
 device-free ZIP build.
 
+## xylem lab session (MLP1, RG DS Plus)
+
+Leaf runs on xylem from the card, with Green Genes' images for the MLP1 and the
+Anbernic RG DS Plus as the lab.
+Once the payload is on the card's games partition, the unit boots straight
+into Leaf's launcher: the image's boot hook (`/etc/init.d/leaf`) starts Weston,
+then `xylem/leaf-xylem-session` from its fixed path on the card:
+
+```text
+/mnt/sdcard/.system/leaf/platforms/mlp1/launcher/leaf-xylem-session
+```
+
+On the RG DS Plus the platform is `rgdsplus` in that path and everywhere else
+on the card (`.userdata/rgdsplus`, `.umrk/rgdsplus`, `Apps/rgdsplus`).
+`xylem/boards` has what differs between the boards: the screen, the LED ring and
+the lab unit's address.
+
+### Staging the payload
+
+`make xylem-stage` builds the `OS=xylem` launcher and copies it to the unit
+over SSH (`xylem/stage-xylem.sh`). Jawaka and Catastrophe must be checked out
+on their `xylem` branches. Point at them if they aren't the sibling checkouts:
+
+```sh
+make xylem-stage JAWAKA_DIR=../.worktrees/jawaka-xylem \
+  CATASTROPHE_DIR=../.worktrees/catastrophe-xylem XYLEM_HOST=10.61.0.1
+```
+
+For the RG DS Plus, add `XYLEM_PLATFORM=rgdsplus`. Its host defaults to
+`10.60.0.1`, as the MLP1's does to `10.61.0.1`.
+
+The SSH key comes from `LEAF_XYLEM_SSH_KEY` (or `GG_SSH_KEY`). The script:
+
+- checks that the unit is the board you named, and has its games partition mounted and the libraries the
+  launcher links (SDL2_ttf, SDL2_image, libcurl with OpenSSL 3, SQLite with
+  FTS5), since the payload carries no `launcher/lib`;
+- stops Leaf on the unit, replaces the launcher and the platform files it
+  stages, and leaves everything else on the card (saves, the library, your
+  own themes) as it is;
+- lets the boot hook start Leaf again and waits for the launcher.
+
+By default the payload is the launcher: the Jawaka binaries under their own
+names, `res/`, the switcher's `device/mlp1` defaults without the boot
+animation, `xylem/overlay` over them (the Ports runner and the Leaf Gamepad's
+RetroArch autoconfig), compiled translations, `platform.d`, the bundled themes
+in `Themes/`, and empty public folders. It also carries `launcher/env.sh`, the
+runtime path contract that paks and hooks source (`xylem/env.sh`): stock's variables with the values
+the session gives `jawakad`, so a pak sees the same paths, second card and
+display whether the launcher started it or you did over SSH. The RG DS Plus gets the catalog and RetroArch's defaults out of
+`device/mlp1`, under its own platform id (`xylem/platform-defaults.py`), and
+none of the rest, which is stock LoongOS's. The assembled tree is in
+`build/stage/mlp1-xylem/package` (or `rgdsplus-xylem`); `--assemble-only` stops
+there.
+
+`--games` adds what starting a game needs, in the same card layout as stock:
+
+```sh
+make xylem-stage XYLEM_STAGE_FLAGS='--games --cores "snes9x pcsx_rearmed"'
+```
+
+- RetroArch with its SDL and FFmpeg libraries, shaders and menu assets from
+  `retroarch-builds`, and cores with their info files from `Cores-spruce`:
+  the binaries stock ships, through the same checks (`--cores all` for every
+  core; the default is the two above);
+- PPSSPP from `PPSSPP-spruce`, packaged with `MLP1_WAYLAND_WSI=ON`
+  (`PPSSPP_PACKAGE` points at the package);
+- `--pak DIR` puts a built pak folder in the platform's `Apps` folder, for
+  example a content pak.
+- `--bundled` adds the paks a Leaf release bundles: Central Scrutinizer,
+  Thing-File, Fugazi and Joe's Calibrage (ssh-server waits for the OS's own
+  Dropbear). It takes each one from its repo's build (`build/mlp1/package`,
+  under `XYLEM_PAKS_WORKSPACE`, by default the workspace) and builds none of
+  them. Build the Catastrophe paks against Catastrophe's `xylem` branch: it
+  keeps the Leaf Gamepad on its raw button map, without which A and B come out
+  swapped, and the script refuses a pak built without it.
+
+For lab staging, `XYLEM_STAGE_FLAGS=--portmaster` puts your prebuilt xylem
+`PortMaster.pak` in `Apps/<platform>/`. Units get PortMaster from Pak Rat, so
+staging refuses to replace a `PortMaster.pak` that Pak Rat installed: uninstall
+it in Pak Rat first. Staging takes the pak from
+`PortMaster-xylem/build/<platform>/package/` under `XYLEM_PAKS_WORKSPACE`
+(the workspace by default), and `PORTMASTER_XYLEM_DIR` points at another
+`PortMaster-xylem` checkout. Build it against Catastrophe's `xylem` branch, as
+`--bundled` asks of its paks. On both boards, the Ports runner uses the image's
+PortMaster runtime if it's available and the pak isn't installed.
+
+`--emulators "LIST"` stages standalone emulators (`mupen64plus`, `flycast`,
+`drastic`, `fun-drastic`, `yabasanshiro`, or `all`), each from its stock MLP1
+package, the same one `make stage-emulator` stages (`MLP1_<NAME>_PACKAGE`
+names another). Build the package first. They run as clients of the unit's
+Weston, which turns the picture for the panel: the session exports
+`LEAF_DISPLAY_SERVER=wayland`, and the launch scripts that drive the display
+themselves on stock switch to SDL's Wayland driver when they see it
+(`umrk-workspace` `plans/xylem/standalone-emulators.md`).
+
+```sh
+make xylem-stage XYLEM_STAGE_FLAGS='--emulators "mupen64plus flycast"'
+```
+
+The RG DS Plus runs the same binaries: both boards have Cortex-A55 cores.
+
+It stops if a game runs on the unit, and after copying lists anything the
+image's loader can't resolve. Cores and emulators it doesn't stage stay on the
+card. Recording games isn't staged, since it encodes with Rockchip's MPP, which
+a mainline kernel doesn't have.
+
+### A zip for testers
+
+`make xylem-zip` puts the same tree, with
+`--games --bundled --cores all --emulators all` (`XYLEM_ZIP_FLAGS`), in one
+zip for a unit without SSH: `build/release/xylem/Leaf-VERSION-xylem-mlp1.zip`,
+with `SHA256SUMS`. It carries the apps and standalone emulators a Leaf release
+does, but ssh-server. The bundled apps and the emulators come from their own
+builds, as `--bundled` and `--emulators` above say, so build them first.
+Copied to the card's LEAF drive, it installs at the unit's next start (Green Genes'
+`/usr/sbin/leaf-install`), and a newer zip updates it. `LEAF_RELEASE_VERSION`
+names it (by default the date and commit, as stock's dev zips), and
+`TOOLCHAIN_IMAGE` must be an image ID:
+
+```sh
+make xylem-zip LEAF_RELEASE_VERSION=0.15.0-xylem.1 \
+  TOOLCHAIN_IMAGE=sha256:66aac16fb8b07e663c9b4d66970f272df195a6eba98dfad8286eabbaa617faf9 \
+  JAWAKA_DIR=../.worktrees/jawaka-xylem CATASTROPHE_DIR=../.worktrees/catastrophe-xylem
+```
+
+The zip leaves PortMaster out and refuses `--portmaster`: units get it from
+Pak Rat (`org.umrk.portmaster-xylem`).
+
+`xylem/make-xylem-zip.sh` adds `launcher/xylem-release` (its version, build
+time and board, which the installer reads) and refuses a zip the OS's BusyBox
+`unzip` can't read (zip64: 65,535 entries or 4 GiB), and what stock's release
+zips refuse: user data roots, Nintendo DS BIOS files, Python bytecode, links.
+
+### What the session does
+
+`xylem/leaf-xylem-session` is a small BusyBox `sh` port of the parts of the
+switcher's stock session (`umrk-leaf-session`, `umrk-power-transition`) that
+xylem needs:
+
+- It sets Leaf's runtime environment (`umrk-workspace` `docs/runtime-paths.md`)
+  for the card it sits on, with Green Genes' Weston socket
+  (`/run/gg/xdg/wayland-1`) and `/roms` as the second card. Run from anywhere
+  else, the card is `/mnt/sdcard` unless `LEAF_XYLEM_ROOT` says otherwise.
+- It starts `jawakad` and starts it again after a crash. Three crashes in
+  120 s stop the session, and the log says so. The boot hook then waits longer
+  before each start that follows a short run.
+- It passes on `LEAF_XYLEM_READY_FILE`, which `jawakad` creates once the
+  launcher is up. The boot hook counts the boot as good then.
+- It serves Jawaka's power handoff (`UMRK_POWER_REQUEST_DIR`). Once `jawakad`
+  completes a power-off or reboot, the session stops `jawaka-ledd`, Weston and
+  PulseAudio, syncs, remounts every persistent mount read-only and runs
+  `busybox poweroff -f` or `busybox reboot -f`.
+- If `jawakad` couldn't prove everything stopped, the session waits for the
+  recorded processes to go. To go on anyway, run
+  `touch /run/leaf-xylem/power-override`.
+- If storage won't close, it retries every 5 s and logs which processes hold
+  a mount writable. To retry at once, run `touch /run/leaf-xylem/power-retry`.
+
+On the unit, `/etc/init.d/leaf status` shows the session and `jawakad`,
+`/etc/init.d/leaf stop` stops Leaf until `/etc/init.d/leaf start`, and
+`/etc/init.d/leaf off` keeps it off across boots until
+`/etc/init.d/leaf on`. The session log is on the card in
+`.userdata/mlp1/logs/leaf-xylem-session.log` (`rgdsplus` on that board). Power
+steps go to
+`/run/leaf-xylem/power.log` and the kernel log.
+
+### Tests
+
+The handshake test needs Docker and the Jawaka sibling. It runs the session
+against a fake `jawakad` that writes the handoff with Jawaka's own
+`power_request.h`, with `sync`, `mount` and `busybox` stubbed, and checks the
+session's environment on both boards. It also checks the defaults that the RG DS
+Plus gets, how the Ports runner launches a port, what `--portmaster` puts in
+the staged payload for each board, and when it refuses (in a zip, a pak without
+the raw map, a `PortMaster.pak` Pak Rat owns):
+
+```sh
+make xylem-session-test
+```
+
+To run it on xylem's own BusyBox too, import the rootfs of a Green Genes MLP1
+image (its root partition starts at 80 MiB) and name the image:
+
+```sh
+docker run --rm --network none -v "$PWD/../green-genes/out:/img:ro" debian:bookworm-slim \
+  sh -c 'mkdir /x && debugfs -R "rdump / /x" "/img/gg-mlp1.img?offset=83886080" >/dev/null 2>&1 && tar -C /x -cf - .' |
+  docker import - leaf-xylem-gg-rootfs:local
+make xylem-session-test XYLEM_TEST_IMAGES="busybox:1.36.1 leaf-xylem-gg-rootfs:local"
+```
+
 ## Commands
 
 Run commands from the `Leaf` repo:

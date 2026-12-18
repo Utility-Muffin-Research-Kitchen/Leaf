@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and serve a local Pak Rat feed for Mac/MLP1 testing.
+"""Build and serve a local Pak Rat feed for Mac, MLP1 and xylem testing.
 
 This script intentionally writes only under Leaf/build/pakrat-local. It does not
 touch leaf-docs or the production leaf.game catalog.
@@ -40,6 +40,16 @@ ARTIFACT_KEYS = (
     "sha256",
 )
 MAX_VERSIONS_PER_PACKAGE = 16
+# Stock MLP1 packages, and packages for Leaf on xylem, its own OS, which
+# name the board with -xylem (mlp1-xylem, rgdsplus-xylem). An app lists a
+# board's stock platform or its xylem one, never both.
+XYLEM_PLATFORM_RE = re.compile(r"^[a-z0-9]+-xylem$")
+
+
+def feed_platform(value: object) -> bool:
+    return value == "mlp1" or (
+        isinstance(value, str) and XYLEM_PLATFORM_RE.fullmatch(value) is not None
+    )
 
 
 def die(message: str) -> None:
@@ -562,7 +572,8 @@ def build_storefront(args: argparse.Namespace) -> Path:
     apps: list[dict] = []
     content: list[dict] = []
     seen_ids: set[str] = set()
-    seen_install_names: set[str] = set()
+    seen_install_names: set[tuple[str, str]] = set()
+    seen_artifacts: set[Path] = set()
     used_history_keys: set[tuple[str, str, str]] = set()
 
     for app_dir in app_dirs:
@@ -596,11 +607,25 @@ def build_storefront(args: argparse.Namespace) -> Path:
                         f"{metadata_path}: content packages must name a "
                         "concrete platform; \"shared\" is refused"
                     )
-        selected = [pkg for pkg in packages if pkg.get("platform") == "mlp1"]
+        listed = {
+            pkg.get("platform") for pkg in packages if isinstance(pkg, dict)
+        }
+        for platform in sorted(p for p in listed if isinstance(p, str)):
+            if XYLEM_PLATFORM_RE.fullmatch(platform) and platform[:-6] in listed:
+                die(
+                    f"{metadata_path}: lists both {platform[:-6]} and "
+                    f"{platform}; an app names a board's stock or xylem "
+                    "platform, not both"
+                )
+        selected = [
+            pkg
+            for pkg in packages
+            if isinstance(pkg, dict) and feed_platform(pkg.get("platform"))
+        ]
         if not selected:
-            die(f"{metadata_path}: no MLP1 Leaf package")
+            die(f"{metadata_path}: no MLP1 or <board>-xylem Leaf package")
         if app_id in artifact_overrides and len(selected) != 1:
-            die(f"--artifact override for {app_id} requires exactly one MLP1 package")
+            die(f"--artifact override for {app_id} requires exactly one package")
 
         app_packages: list[dict] = []
         app_floor_versions: set[str] = set()
@@ -608,6 +633,7 @@ def build_storefront(args: argparse.Namespace) -> Path:
         for pkg in selected:
             if not isinstance(pkg, dict):
                 die(f"{metadata_path}: package must be an object")
+            platform = pkg["platform"]
             package_dir_raw = pkg.get("package_dir")
             artifact_name = pkg.get("artifact_name")
             install_name = pkg.get("install_name")
@@ -632,9 +658,10 @@ def build_storefront(args: argparse.Namespace) -> Path:
                     "min_leaf_version"
                 )
 
-            install_key = install_name.casefold()
+            # Each platform has its own Apps/<platform> folder
+            install_key = (platform, install_name.casefold())
             if install_key in seen_install_names:
-                die(f"duplicate install name: {install_name}")
+                die(f"duplicate install name: {install_name} ({platform})")
             seen_install_names.add(install_key)
 
             package_dir = (app_dir / package_dir_raw).resolve()
@@ -658,6 +685,9 @@ def build_storefront(args: argparse.Namespace) -> Path:
                 run_command(build_command, app_dir)
 
             artifact_relative = Path(app_id) / version / artifact_name
+            if artifact_relative in seen_artifacts:
+                die(f"{metadata_path}: duplicate artifact_name {artifact_name}")
+            seen_artifacts.add(artifact_relative)
             artifact_path = artifacts_root / artifact_relative
             artifact_path.parent.mkdir(parents=True, exist_ok=True)
             candidate_path = artifact_path.with_name(
@@ -728,10 +758,10 @@ def build_storefront(args: argparse.Namespace) -> Path:
             if minimum is not None:
                 current["min_leaf_version"] = minimum
 
-            history_key = (app_id, "mlp1", install_name.casefold())
+            history_key = (app_id, platform, install_name.casefold())
             history = history_index.get(history_key)
             if history is None and any(
-                key[0] == app_id for key in history_index
+                key[:2] == (app_id, platform) for key in history_index
             ):
                 die(f"{metadata_path}: package identity disagrees with history")
             if history is not None:
@@ -756,7 +786,7 @@ def build_storefront(args: argparse.Namespace) -> Path:
             current_versions.add(version)
             app_floor_versions.add(floor["version"])
             emitted = {
-                "platform": "mlp1",
+                "platform": platform,
                 "runtime": "leaf",
                 "version": floor["version"],
                 "install_name": install_name,
@@ -773,9 +803,9 @@ def build_storefront(args: argparse.Namespace) -> Path:
             app_packages.append(emitted)
 
         if len(current_versions) != 1:
-            die(f"{metadata_path}: all MLP1 packages must use one app version")
+            die(f"{metadata_path}: all packages must use one app version")
         if len(app_floor_versions) != 1:
-            die(f"{metadata_path}: all MLP1 packages must use one safe-floor version")
+            die(f"{metadata_path}: all packages must use one safe-floor version")
         app_version = next(iter(app_floor_versions))
         categories = meta.get("categories", [])
         if not isinstance(categories, list) or not all(
