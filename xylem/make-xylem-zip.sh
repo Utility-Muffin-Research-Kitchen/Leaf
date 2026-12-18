@@ -15,9 +15,16 @@
 #
 # which the installer reads first: version= (shown on the unit's screen),
 # build= (seconds since 1970, UTC; a zip with a higher build than the one
-# installed replaces it), platform= (the board it's for). It lives in
-# launcher/, which make xylem-stage replaces, so a card staged over SSH
-# afterwards has no release and takes any zip.
+# installed replaces it), platform= (the board it's for), min_xylem_version=
+# (the oldest xylem this Leaf runs on; a unit on an older xylem leaves the
+# zip on the card, so an OS update that rolled back never gets a Leaf made
+# for the newer OS). It lives in launcher/, which make xylem-stage replaces,
+# so a card staged over SSH afterwards has no release and takes any zip.
+#
+# min_xylem_version comes from xylem/min-xylem-version, one line: numbers
+# joined by dots, as xylem's VERSION_ID. Raise it in the commit that first
+# needs a newer xylem. LEAF_MIN_XYLEM_VERSION overrides it for one build;
+# an empty file writes no min_xylem_version, which any xylem takes.
 #
 # Out: build/release/xylem/Leaf-VERSION-xylem-PLATFORM.zip and SHA256SUMS.
 # VERSION is LEAF_RELEASE_VERSION, else the newest Leaf release this commit
@@ -82,6 +89,11 @@ if [ "$print_version" = 1 ]; then
 	exit 0
 fi
 
+min_xylem=${LEAF_MIN_XYLEM_VERSION:-$(cat "$leaf/xylem/min-xylem-version")} ||
+	die "no xylem/min-xylem-version (the oldest xylem this Leaf runs on)"
+[ -z "$min_xylem" ] || echo "$min_xylem" | grep -Eqx '[0-9]+(\.[0-9]+)*' ||
+	die "min_xylem_version '$min_xylem' (xylem/min-xylem-version, or LEAF_MIN_XYLEM_VERSION) isn't numbers joined by dots"
+
 TOOLCHAIN_IMAGE=${TOOLCHAIN_IMAGE:-}
 case $TOOLCHAIN_IMAGE in
 sha256:????????????????????????????????????????????????????????????????) ;;
@@ -103,6 +115,7 @@ TOOLCHAIN_IMAGE=$TOOLCHAIN_IMAGE sh "$leaf/xylem/stage-xylem.sh" --assemble-only
 	echo "version=$version"
 	echo "build=$(date +%s)"
 	echo "platform=$PLATFORM"
+	[ -z "$min_xylem" ] || echo "min_xylem_version=$min_xylem"
 	echo "toolchain=$TOOLCHAIN_IMAGE"
 } > "$pkg/$release"
 
