@@ -35,6 +35,15 @@ url_for() {
     esac
 }
 
+# Repos whose main is the xylem line (Leaf 1.x): the 0.14.x lane clones
+# their release/0.14 branch instead of the default branch.
+branch_for() {
+    case "$1" in
+        Catastrophe|Jawaka) echo "release/0.14" ;;
+        *) echo "" ;;
+    esac
+}
+
 required_repos=()
 optional_repos=()
 mode="required"
@@ -60,7 +69,7 @@ done
 clone_repo() {
     local repo="$1"
     local optional="$2"
-    local dest url
+    local dest url branch
 
     dest="$WORKSPACE_DIR/$repo"
     if [ -d "$dest/.git" ]; then
@@ -84,8 +93,14 @@ clone_repo() {
             return 0
         fi
     fi
-    echo "clone   $repo <- $url"
-    git clone "$url" "$dest"
+    branch="$(branch_for "$repo")"
+    if [ -n "$branch" ]; then
+        echo "clone   $repo <- $url ($branch)"
+        git clone --branch "$branch" "$url" "$dest"
+    else
+        echo "clone   $repo <- $url"
+        git clone "$url" "$dest"
+    fi
 }
 
 for repo in "${required_repos[@]}"; do
