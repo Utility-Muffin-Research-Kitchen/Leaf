@@ -145,10 +145,11 @@ EOF
     export CATASTROPHE_DIR="$fx/catastrophe"
     export XYLEM_PAKS_WORKSPACE="$fx/paks"
     catalog="$leaf/config/retroarch/mlp1"
-    mkdir -p "$leaf/scripts" "$catalog/retroarch/core-options/FlyCast Fast UMRK" \
+    mkdir -p "$leaf/scripts" "$leaf/stage" "$catalog" \
         "$JAWAKA_DIR" "$JAWAKA_XYLEM_BUILD_DIR/bin" "$CATASTROPHE_DIR/res/fonts" \
         "$CATASTROPHE_DIR/res/assets"
     cp -R "$xylem" "$leaf/"
+    cp -R "$leaf_src/stage/licenses" "$leaf/stage/"
     cp "$leaf_src/scripts/app-package-policy.sh" "$leaf_src/scripts/validate-input-roster-policy.py" "$leaf_src/scripts/validate-logsafe-wrappers.py" "$leaf/scripts/"
     for p in mlp1 rgdsplus; do
         for spec in \
@@ -174,7 +175,6 @@ EOF
     : >"$CATASTROPHE_DIR/res/font.ttf"
     : >"$catalog/retroarch.cfg"
     : >"$catalog/arcade_names.txt"
-    : >"$catalog/retroarch/core-options/FlyCast Fast UMRK/FlyCast Fast UMRK.opt"
     printf '{"platform":"mlp1","systems":[{"id":"LEAF"}]}\n' >"$catalog/systems.json"
     printf '{"platform":"mlp1","cores":[]}\n' >"$catalog/cores.json"
     printf '{"platform":"mlp1","managed_apps":["mlp1/SSHServer.pak","mlp1/Thing-File.pak","mlp1/CentralScrutinizer.pak","mlp1/Fugazi.pak","mlp1/Joe'\''s Calibrage.pak","shared/RetroArch.pak"]}\n' >"$catalog/manifest.json"
@@ -195,7 +195,7 @@ EOF
         check "the catalog is Leaf's ($p)" has "$staged_platform/defaults/systems.json" LEAF
         check "RetroArch's defaults come from Leaf ($p)" [ -f "$staged_platform/defaults/retroarch.cfg" ]
         check "arcade names come from Leaf ($p)" [ -f "$staged_platform/defaults/arcade_names.txt" ]
-        check "FlyCast core options come from Leaf ($p)" [ -f "$staged_platform/defaults/retroarch/core-options/FlyCast Fast UMRK/FlyCast Fast UMRK.opt" ]
+        check "licenses come from Leaf ($p)" [ -f "$staged_platform/licenses/CORES.md" ]
         check "so does the manifest ($p)" [ -f "$staged_platform/manifest.json" ]
         check "manifest drops unbundled platform paks and keeps shared RetroArch ($p)" \
             python3 -c 'import json, sys

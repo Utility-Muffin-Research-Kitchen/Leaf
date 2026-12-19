@@ -230,11 +230,9 @@
       ],
       "m3u_generation": "manual",
       "name_map": true,
-      "default_core": "flycast_standalone",
+      "default_core": "flycastrophe",
       "alternate_cores": [
-        "flycast",
-        "flycast_fast_umrk",
-        "km_flycast_xtreme"
+        "flycast_standalone"
       ],
       "rom_root": "Roms/ATOMISWAVE",
       "image_root": "Images/ATOMISWAVE",
@@ -311,18 +309,15 @@
         "m3u"
       ],
       "m3u_generation": "manual",
-      "default_core": "flycast_standalone",
+      "default_core": "flycastrophe",
       "alternate_cores": [
-        "flycast",
-        "flycast_fast_umrk",
-        "km_flycast_xtreme"
+        "flycast_standalone"
       ],
       "rom_root": "Roms/DC",
       "image_root": "Images/DC",
       "bios_notes": [
         "dc/dc_boot.bin (optional/recommended, user-supplied, place under BIOS)"
-      ],
-      "legacy_flat_core": "flycast"
+      ]
     },
     {
       "id": "DOS",
@@ -997,11 +992,9 @@
       ],
       "m3u_generation": "manual",
       "name_map": true,
-      "default_core": "flycast_standalone",
+      "default_core": "flycastrophe",
       "alternate_cores": [
-        "flycast",
-        "flycast_fast_umrk",
-        "km_flycast_xtreme"
+        "flycast_standalone"
       ],
       "rom_root": "Roms/NAOMI",
       "image_root": "Images/NAOMI",
@@ -1035,15 +1028,17 @@
       "ignore_file_names": [],
       "playlist_extensions": [],
       "m3u_generation": "none",
-      "default_core": "drastic",
+      "default_core": "dsperate",
       "alternate_cores": [
+        "dsperate_tate",
         "fun_drastic"
       ],
       "rom_root": "Roms/NDS",
       "image_root": "Images/NDS",
       "bios_notes": [
-        "Both Nintendo DS emulators bundle DraStic's own free replacement BIOS, so no BIOS file of your own is needed to play.",
-        "A few games refuse to start without the original Nintendo BIOS, and the DS firmware settings need the firmware dump. Put nds_bios_arm7.bin (16 KB), nds_bios_arm9.bin (4 KB) and nds_firmware.bin in BIOS/NDS."
+        "Both Nintendo DS emulators bring a free replacement BIOS, so no BIOS file of your own is needed to play.",
+        "If you have the original files, put nds_bios_arm7.bin (16 KB), nds_bios_arm9.bin (4 KB) and nds_firmware.bin in BIOS/NDS.",
+        "DSperate opens .nds and .zip files. For a .7z file, choose Fun DraStic or extract it first."
       ]
     },
     {
@@ -1521,16 +1516,15 @@
         "m3u"
       ],
       "m3u_generation": "manual",
-      "default_core": "yabasanshiro",
+      "default_core": "yabadabadoo",
       "alternate_cores": [
-        "yabasanshiro_standalone",
-        "yabasanshiro_a133p",
-        "yabasanshiro_smartpros"
+        "yabasanshiro_standalone"
       ],
       "rom_root": "Roms/SATURN",
       "image_root": "Images/SATURN",
-      "bios_notes": [],
-      "legacy_flat_core": "yabasanshiro"
+      "bios_notes": [
+        "SATURN/sega_101.bin (Japan), SATURN/mpr-17933.bin (USA and Europe) or SATURN/saturn_bios.bin (required, user-supplied, place under BIOS)"
+      ]
     },
     {
       "id": "SEGACD",

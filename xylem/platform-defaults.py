@@ -20,6 +20,11 @@ from pathlib import Path
 
 SOURCE = "mlp1"
 EXCLUDED_MANAGED_APPS = {f"{SOURCE}/SSHServer.pak"}
+# Cores left out per board. rgdsplus has two physical panels, so single-panel
+# TATE rotation does not apply there.
+EXCLUDED_CORES_BY_PLATFORM = {
+    "rgdsplus": {"dsperate_tate"},
+}
 
 
 def load(path):
@@ -86,13 +91,33 @@ def main():
 
     systems = load(root / "defaults/systems.json")
     cores = load(root / "defaults/cores.json")
-    if platform != SOURCE:
-        systems["platform"] = platform
-        save(root / "defaults/systems.json", systems)
+    excluded_cores = EXCLUDED_CORES_BY_PLATFORM.get(platform, set())
+    if excluded_cores:
+        for system in systems.get("systems", []):
+            default_core = system.get("default_core")
+            if default_core in excluded_cores:
+                sys.exit(
+                    f"platform-defaults: cannot remove default_core {default_core!r} "
+                    f"for system {system.get('id')!r} on {platform}"
+                )
+            if system.get("legacy_flat_core") in excluded_cores:
+                del system["legacy_flat_core"]
+            alternates = system.get("alternate_cores")
+            if isinstance(alternates, list):
+                system["alternate_cores"] = [
+                    core_id for core_id in alternates if core_id not in excluded_cores
+                ]
+        cores["cores"] = [
+            core for core in cores.get("cores", []) if core.get("id") not in excluded_cores
+        ]
 
-        cores["platform"] = platform
-        for core in cores["cores"]:
-            core["platforms"] = [platform if p == SOURCE else p for p in core["platforms"]]
+    if platform != SOURCE or excluded_cores:
+        if platform != SOURCE:
+            systems["platform"] = platform
+            cores["platform"] = platform
+            for core in cores["cores"]:
+                core["platforms"] = [platform if p == SOURCE else p for p in core["platforms"]]
+        save(root / "defaults/systems.json", systems)
         save(root / "defaults/cores.json", cores)
 
     manifest = load(root / "manifest.json")

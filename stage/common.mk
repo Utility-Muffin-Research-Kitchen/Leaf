@@ -18,7 +18,10 @@ CATASTROPHE_DIR        ?= $(WORKSPACE_DIR)/Catastrophe
 JAWAKA_DIR             ?= $(WORKSPACE_DIR)/Jawaka
 CENTRAL_SCRUTINIZER_DIR ?= $(WORKSPACE_DIR)/CentralScrutinizer
 PPSSPP_SPRUCE_DIR     ?= $(WORKSPACE_DIR)/PPSSPP-spruce
+DSPERATE_PAK_DIR       ?= $(WORKSPACE_DIR)/DSperate-pak
+# Only the stock lane (stage/mlp1.mk, make-sd-release-zip.sh) still packages it
 STEWARD_NDS_DIR        ?= $(WORKSPACE_DIR)/steward-fu-nds
+YABADABADOO_PAK_DIR    ?= $(WORKSPACE_DIR)/Yabadabadoo-pak
 N64_STANDALONE_DIR     ?= $(WORKSPACE_DIR)/N64-standalone
 FLYCAST_STANDALONE_DIR ?= $(WORKSPACE_DIR)/Flycast-standalone
 YABASANSHIRO_STANDALONE_DIR ?= $(WORKSPACE_DIR)/Yabasanshiro-standalone
@@ -38,7 +41,7 @@ TOOLCHAIN_IMAGE ?= ghcr.io/utility-muffin-research-kitchen/mlp1-toolchain:local
 XYLEM_TOOLCHAIN_IMAGE ?= $(if $(filter command environment,$(origin TOOLCHAIN_IMAGE)),$(TOOLCHAIN_IMAGE),ghcr.io/utility-muffin-research-kitchen/xylem-toolchain:local)
 
 # Public sibling repos required for contributor build/stage workflows.
-REQUIRED_REPOS := Catastrophe Jawaka Thing-File ssh-server CentralScrutinizer Fugazi joes-calibrage PPSSPP-spruce steward-fu-nds N64-standalone Flycast-standalone Yabasanshiro-standalone Fun-Drastic-standalone Fun-Drastic-src \
+REQUIRED_REPOS := Catastrophe Jawaka Thing-File ssh-server CentralScrutinizer Fugazi joes-calibrage PPSSPP-spruce DSperate-pak Yabadabadoo-pak N64-standalone Flycast-standalone Yabasanshiro-standalone Fun-Drastic-standalone Fun-Drastic-src \
                   retroarch-builds Cores-spruce xylem-toolchain mlp1-toolchain miniloong-launcher-switcher \
                   miniloong-adb-keeper
 

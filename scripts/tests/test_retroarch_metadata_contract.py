@@ -27,35 +27,6 @@ import retroarch_validate_package as validator  # noqa: E402
 
 GENERATED_DIR = LEAF_ROOT / "config/retroarch/mlp1"
 DEVICE_DEFAULTS_DIR = GENERATED_DIR
-FAST_UMRK_TEMPLATE = (
-    DEVICE_DEFAULTS_DIR
-    / "retroarch/core-options/FlyCast Fast UMRK/FlyCast Fast UMRK.opt"
-)
-
-# The exact first-launch profile requested for FlyCast Fast UMRK. The template is
-# release-owned and must not carry keys from any other Flycast generation.
-REQUESTED_FAST_UMRK_OPTIONS = {
-    "reicast_internal_resolution": "640x480",
-    "reicast_threaded_rendering": "enabled",
-    "reicast_synchronous_rendering": "disabled",
-    "reicast_alpha_sorting": "per-strip (fast, least accurate)",
-    "reicast_enable_dsp": "disabled",
-    "reicast_anisotropic_filtering": "disabled",
-    "reicast_pvr2_filtering": "disabled",
-    "reicast_texupscale": "1",
-    "reicast_render_to_texture_upscaling": "1x",
-    "reicast_enable_rttb": "disabled",
-    "reicast_delay_frame_swapping": "disabled",
-    "reicast_frame_skipping": "disabled",
-    "reicast_framerate": "fullspeed",
-    "reicast_div_matching": "auto",
-    "reicast_mipmapping": "enabled",
-    "reicast_fog": "enabled",
-    "reicast_volume_modifier_enable": "enabled",
-    "reicast_gdrom_fast_loading": "enabled",
-    "reicast_digital_triggers": "disabled",
-    "reicast_cable_type": "TV (Composite)",
-}
 
 
 def load_json(path: Path) -> dict:
@@ -80,17 +51,6 @@ def packaged_core_row(core_id: str, config_folder: str) -> dict:
         "platforms": ["mlp1"],
         "status": "packaged",
     }
-
-
-def parse_core_options(path: Path) -> dict[str, str]:
-    options: dict[str, str] = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        key, separator, value = line.partition("=")
-        assert separator, f"malformed core option line: {line!r}"
-        options[key.strip()] = value.strip().strip('"')
-    return options
 
 
 class FolderPolicyFileTests(unittest.TestCase):
@@ -179,7 +139,7 @@ class CanonicalCatalogTests(unittest.TestCase):
         packaged_retroarch = [
             row
             for row in cores["cores"]
-            if row.get("status") == "packaged" and row.get("type") == "retroarch"
+            if generator.is_cores_spruce_packaged_core(row)
         ]
         inventory = {
             "umrk": {
@@ -216,86 +176,194 @@ class CanonicalCatalogTests(unittest.TestCase):
         self.assertEqual("emulators/flycast/launch.sh", standalone["path"])
         self.assertTrue(standalone["supports_menu"])
         self.assertTrue(standalone["requires_direct_drm"])
-        self.assertEqual("flycast_standalone", systems_by_id["DC"]["default_core"])
+        self.assertEqual("flycastrophe", systems_by_id["DC"]["default_core"])
         self.assertEqual(
-            ["flycast", "flycast_fast_umrk", "km_flycast_xtreme"],
+            ["flycast_standalone"],
             systems_by_id["DC"]["alternate_cores"],
         )
 
-    def test_flycast_fast_umrk_joins_the_dreamcast_family(self) -> None:
+    def test_flycastrophe_is_dreamcast_family_default(self) -> None:
         cores = load_json(GENERATED_DIR / "cores.json")
         systems = load_json(GENERATED_DIR / "systems.json")
         cores_by_id = {row["id"]: row for row in cores["cores"]}
         systems_by_id = {row["id"]: row for row in systems["systems"]}
 
         self.assertEqual(
-            "FlyCast Fast UMRK",
-            generator.MLP1_PACKAGED_CORE_LIBRARY_NAMES["flycast_fast_umrk"],
+            "Flycastrophe",
+            generator.MLP1_PACKAGED_CORE_LIBRARY_NAMES["flycastrophe"],
         )
-        self.assertEqual(
-            "FlyCast Fast UMRK", generator.humanize_core_id("flycast_fast_umrk")
-        )
-        self.assertIn("flycast_fast_umrk", generator.KNOWN_DISK_CONTROL_CORES)
+        self.assertIn("flycastrophe", generator.KNOWN_DISK_CONTROL_CORES)
 
-        fast = cores_by_id["flycast_fast_umrk"]
-        self.assertEqual("retroarch", fast["type"])
-        self.assertEqual("FlyCast Fast UMRK", fast["display_name"])
-        self.assertEqual("FlyCast Fast UMRK", fast["config_folder"])
-        self.assertEqual("flycast_fast_umrk", fast["libretro_name"])
-        self.assertEqual("flycast_fast_umrk_libretro.so", fast["file_name"])
-        self.assertEqual("flycast_fast_umrk_libretro.info", fast["info_name"])
-        self.assertFalse(fast["requires_direct_drm"])
-        self.assertTrue(fast["supports_disk_control"])
+        flycastrophe = cores_by_id["flycastrophe"]
+        self.assertEqual("retroarch", flycastrophe["type"])
+        self.assertEqual("Flycastrophe", flycastrophe["display_name"])
+        self.assertEqual("Flycastrophe", flycastrophe["config_folder"])
+        self.assertEqual("flycastrophe", flycastrophe["libretro_name"])
+        self.assertEqual("flycastrophe_libretro.so", flycastrophe["file_name"])
+        self.assertEqual("flycastrophe_libretro.info", flycastrophe["info_name"])
+        self.assertTrue(flycastrophe["supports_menu"])
+        self.assertTrue(flycastrophe["supports_savestate"])
+        self.assertTrue(flycastrophe["supports_disk_control"])
+        self.assertFalse(flycastrophe["requires_direct_drm"])
+        self.assertEqual("packaged", flycastrophe["status"])
 
         for system_id in ("DC", "ATOMISWAVE", "NAOMI"):
             with self.subTest(system=system_id):
                 system = systems_by_id[system_id]
-                self.assertEqual("flycast_standalone", system["default_core"])
-                self.assertEqual(
-                    ["flycast", "flycast_fast_umrk", "km_flycast_xtreme"],
-                    system["alternate_cores"],
-                )
+                self.assertEqual("flycastrophe", system["default_core"])
+                self.assertEqual(["flycast_standalone"], system["alternate_cores"])
 
-        # Flat saves and states keep the historical libretro owner; the new
-        # choice must never inherit them.
-        self.assertEqual("flycast", generator.LEGACY_FLAT_CORE_BY_SYSTEM["DC"])
-        self.assertEqual("flycast", systems_by_id["DC"]["legacy_flat_core"])
+        self.assertNotIn("DC", generator.LEGACY_FLAT_CORE_BY_SYSTEM)
+        self.assertNotIn("legacy_flat_core", systems_by_id["DC"])
 
-    def test_packaged_flycast_fast_umrk_meets_the_library_name_contract(self) -> None:
-        cores = load_json(GENERATED_DIR / "cores.json")
-        systems = load_json(GENERATED_DIR / "systems.json")
-        promoted = copy.deepcopy(cores)
-        for row in promoted["cores"]:
-            if row["id"] == "flycast_fast_umrk":
-                row["status"] = "packaged"
-
-        errors = generator.validate_generated(promoted, systems, {})
-        self.assertEqual(
-            [],
-            [error for error in errors if "flycast_fast_umrk" in error],
-            errors,
-        )
-
-    def test_saturn_has_standalone_direct_drm_alternate(self) -> None:
+    def test_nds_uses_dsperate_with_tate_and_fun_drastic_alternates(self) -> None:
         cores = load_json(GENERATED_DIR / "cores.json")
         systems = load_json(GENERATED_DIR / "systems.json")
         cores_by_id = {row["id"]: row for row in cores["cores"]}
         systems_by_id = {row["id"]: row for row in systems["systems"]}
+
+        nds = systems_by_id["NDS"]
+        self.assertEqual("dsperate", nds["default_core"])
+        self.assertEqual(["dsperate_tate", "fun_drastic"], nds["alternate_cores"])
+        notes = " ".join(nds["bios_notes"])
+        for token in (
+            "free replacement BIOS",
+            "nds_bios_arm7.bin",
+            "nds_bios_arm9.bin",
+            "nds_firmware.bin",
+            "BIOS/NDS",
+            ".7z",
+            "Fun DraStic",
+        ):
+            self.assertIn(token, notes)
+
+        for core_id, display_name in (
+            ("dsperate", "DSperate"),
+            ("dsperate_tate", "DSperate TATE"),
+        ):
+            with self.subTest(core=core_id):
+                row = cores_by_id[core_id]
+                self.assertEqual(display_name, row["display_name"])
+                self.assertEqual("path", row["type"])
+                self.assertEqual("emulators/dsperate/launch.sh", row["path"])
+                self.assertTrue(row["supports_menu"])
+                self.assertFalse(row["supports_savestate"])
+                self.assertFalse(row["supports_disk_control"])
+                self.assertEqual("packaged", row["status"])
+
+    def test_saturn_uses_yabadabadoo_with_exact_frontend_and_standalone_alternate(self) -> None:
+        cores = load_json(GENERATED_DIR / "cores.json")
+        systems = load_json(GENERATED_DIR / "systems.json")
+        cores_by_id = {row["id"]: row for row in cores["cores"]}
+        systems_by_id = {row["id"]: row for row in systems["systems"]}
+
+        yaba = cores_by_id["yabadabadoo"]
+        self.assertEqual("Yabadabadoo", yaba["display_name"])
+        self.assertEqual("retroarch", yaba["type"])
+        self.assertEqual("yabadabadoo", yaba["libretro_name"])
+        self.assertEqual("yabadabadoo_libretro.so", yaba["file_name"])
+        self.assertEqual("yabadabadoo_libretro.info", yaba["info_name"])
+        self.assertEqual("Yabadabadoo", yaba["config_folder"])
+        self.assertEqual(
+            {"path": "emulators/yabadabadoo/retroarch.sh", "protocol": "leaf-ra-1"},
+            yaba["frontend"],
+        )
+        self.assertEqual({"path", "protocol"}, set(yaba["frontend"].keys()))
+        self.assertTrue(yaba["supports_menu"])
+        self.assertTrue(yaba["supports_savestate"])
+        self.assertTrue(yaba["supports_disk_control"])
+        self.assertEqual("packaged", yaba["status"])
+        self.assertNotIn("yabadabadoo", generator.MLP1_PACKAGED_CORE_LIBRARY_NAMES)
 
         standalone = cores_by_id["yabasanshiro_standalone"]
         self.assertEqual("path", standalone["type"])
         self.assertEqual("emulators/yabasanshiro/launch.sh", standalone["path"])
         self.assertTrue(standalone["supports_menu"])
         self.assertTrue(standalone["requires_direct_drm"])
-        self.assertEqual("yabasanshiro", systems_by_id["SATURN"]["default_core"])
-        self.assertEqual(
-            [
-                "yabasanshiro_standalone",
-                "yabasanshiro_a133p",
-                "yabasanshiro_smartpros",
-            ],
-            systems_by_id["SATURN"]["alternate_cores"],
-        )
+
+        saturn = systems_by_id["SATURN"]
+        self.assertEqual("yabadabadoo", saturn["default_core"])
+        self.assertEqual(["yabasanshiro_standalone"], saturn["alternate_cores"])
+        self.assertNotIn("SATURN", generator.LEGACY_FLAT_CORE_BY_SYSTEM)
+        self.assertNotIn("legacy_flat_core", saturn)
+        notes = " ".join(saturn["bios_notes"])
+        for token in ("sega_101.bin", "mpr-17933.bin", "saturn_bios.bin"):
+            self.assertIn(token, notes)
+
+    def test_removed_legacy_core_ids_absent_everywhere(self) -> None:
+        removed = {
+            "drastic",
+            "flycast",
+            "flycast_fast_umrk",
+            "km_flycast_xtreme",
+            "yabasanshiro",
+            "yabasanshiro_a133p",
+            "yabasanshiro_smartpros",
+        }
+        cores = load_json(GENERATED_DIR / "cores.json")
+        systems = load_json(GENERATED_DIR / "systems.json")
+        phase2 = load_json(GENERATED_DIR / "phase-2-inventory.json")
+
+        self.assertEqual(set(), removed & {row["id"] for row in cores["cores"]})
+        self.assertEqual(set(), removed & set(generator.MLP1_PACKAGED_CORE_LIBRARY_NAMES))
+        self.assertEqual(set(), removed & set(generator.KNOWN_DISK_CONTROL_CORES))
+        self.assertEqual(set(), removed & set(phase2.get("packaged_core_ids", [])))
+        self.assertEqual(set(), removed & set(phase2.get("missing_core_ids", [])))
+        for system in systems["systems"]:
+            self.assertNotIn(system.get("default_core"), removed, system["id"])
+            self.assertNotIn(system.get("legacy_flat_core"), removed, system["id"])
+            self.assertEqual(
+                set(),
+                removed & set(system.get("alternate_cores", [])),
+                system["id"],
+            )
+
+        # Synthetic reference inventories advertising all seven removed ids must
+        # not cause the generator to re-emit any of them, even as "missing".
+        synthetic_inventory = {
+            "umrk": {
+                "core_files": ["flycastrophe_libretro.so"],
+                "info_files": ["flycastrophe_libretro.info"],
+                "current_mappings": [
+                    {"system_id": "DC", "core_id": "flycast"},
+                    {"system_id": "NDS", "core_id": "drastic"},
+                    {"system_id": "SATURN", "core_id": "yabasanshiro"},
+                ],
+            },
+            "allium": {
+                "consoles": [
+                    {"patterns": ["DC"], "cores": ["flycast", "flycast_fast_umrk", "km_flycast_xtreme"]},
+                    {"patterns": ["SATURN"], "cores": ["yabasanshiro", "yabasanshiro_a133p", "yabasanshiro_smartpros"]},
+                ],
+                "cores": [],
+            },
+            "spruce": {
+                "systems": [
+                    {
+                        "id": "DC",
+                        "default_emulator": "flycast",
+                        "selected_emulators": ["km_flycast_xtreme"],
+                        "emulator_options": [{"options": ["flycast_fast_umrk"]}],
+                        "alternative_folder_names": [],
+                    },
+                    {
+                        "id": "SATURN",
+                        "default_emulator": "yabasanshiro",
+                        "selected_emulators": ["yabasanshiro_a133p", "yabasanshiro_smartpros"],
+                        "emulator_options": [],
+                        "alternative_folder_names": [],
+                    },
+                ],
+                "core_mappings": {},
+            },
+        }
+        generated_cores = generator.build_core_catalog(synthetic_inventory, ["flycastrophe"])
+        generated_ids = {row["id"] for row in generated_cores["cores"]}
+        self.assertEqual(set(), removed & generated_ids)
+        self.assertIn("flycastrophe", generated_ids)
+        self.assertIn("dsperate", generated_ids)
+        self.assertIn("dsperate_tate", generated_ids)
+        self.assertIn("yabadabadoo", generated_ids)
 
     def test_pc98_atomiswave_and_naomi_catalog_contract(self) -> None:
         cores = load_json(GENERATED_DIR / "cores.json")
@@ -354,9 +422,9 @@ class CanonicalCatalogTests(unittest.TestCase):
         for system_id in ("ATOMISWAVE", "NAOMI"):
             system = systems_by_id[system_id]
             self.assertTrue(system["name_map"])
-            self.assertEqual("flycast_standalone", system["default_core"])
+            self.assertEqual("flycastrophe", system["default_core"])
             self.assertEqual(
-                ["flycast", "flycast_fast_umrk", "km_flycast_xtreme"],
+                ["flycast_standalone"],
                 system["alternate_cores"],
             )
             self.assertEqual(f"Roms/{system_id}", system["rom_root"])
@@ -549,7 +617,6 @@ class CanonicalCatalogTests(unittest.TestCase):
             "arcade_names.txt",
             "retroarch.cfg",
             "manifest.json",
-            "retroarch/core-options/FlyCast Fast UMRK/FlyCast Fast UMRK.opt",
         )
         for rel_path in owned:
             path = GENERATED_DIR / rel_path
@@ -577,10 +644,6 @@ class CanonicalCatalogTests(unittest.TestCase):
             ("defaults/systems.json", "systems.json"),
             ("defaults/arcade_names.txt", "arcade_names.txt"),
             ("defaults/retroarch.cfg", "retroarch.cfg"),
-            (
-                "defaults/retroarch/core-options/FlyCast Fast UMRK/FlyCast Fast UMRK.opt",
-                "retroarch/core-options/FlyCast Fast UMRK/FlyCast Fast UMRK.opt",
-            ),
             ("manifest.json", "manifest.json"),
         )
         checked = 0
@@ -623,14 +686,6 @@ class CanonicalCatalogTests(unittest.TestCase):
         self.assertEqual(generator.LEGACY_FLAT_CORE_BY_SYSTEM, actual)
         for system_id in ("ARCADE", "GB", "GBC", "MAME", "NEOGEO", "PS"):
             self.assertNotIn("legacy_flat_core", by_id[system_id])
-
-
-class FlycastFastUmrkDefaultsTests(unittest.TestCase):
-    def test_template_carries_the_requested_twenty_settings(self) -> None:
-        self.assertTrue(FAST_UMRK_TEMPLATE.is_file(), FAST_UMRK_TEMPLATE)
-        options = parse_core_options(FAST_UMRK_TEMPLATE)
-        self.assertEqual(20, len(options), sorted(options))
-        self.assertEqual(REQUESTED_FAST_UMRK_OPTIONS, options)
 
 
 class BuildReportContractTests(unittest.TestCase):
@@ -710,6 +765,70 @@ class BuildReportContractTests(unittest.TestCase):
         self.assertEqual([], errors)
         self.assertEqual([], warnings)
         self.assertEqual([], self.validate_generator_report(self.report))
+
+    def test_yabadabadoo_is_not_expected_in_build_report(self) -> None:
+        yabadabadoo = packaged_core_row("yabadabadoo", "Yabadabadoo")
+        yabadabadoo["display_name"] = "Yabadabadoo"
+        yabadabadoo["supports_disk_control"] = True
+        yabadabadoo["frontend"] = {
+            "path": "emulators/yabadabadoo/retroarch.sh",
+            "protocol": "leaf-ra-1",
+        }
+        core_doc = copy.deepcopy(self.metadata["cores"])
+        core_doc["cores"].append(yabadabadoo)
+        metadata = {"cores": core_doc, "systems": {}}
+
+        self.assertEqual([], self.validate_generator_report(self.report, core_doc))
+        errors, warnings = validator.validate_build_report(
+            self.root / "build-report.json",
+            self.report,
+            self.inventory,
+            metadata,
+            require_full=True,
+        )
+        self.assertEqual([], errors)
+        self.assertEqual([], warnings)
+
+        # If a build report unexpectedly lists yabadabadoo, reject it.
+        report_with_yaba = copy.deepcopy(self.report)
+        report_with_yaba["cores"].append(
+            {
+                "core": "yabadabadoo",
+                "status": "built",
+                "core_file": "yabadabadoo_libretro.so",
+                "info_file": "yabadabadoo_libretro.info",
+                "reason": "",
+                "library_name": "Yabadabadoo",
+                "library_name_source": "container",
+                "sha256": self.sha256,
+            }
+        )
+        report_with_yaba["requested_count"] = 2
+        report_with_yaba["built_count"] = 2
+        report_with_yaba["library_name_count"] = 2
+        gen_errors = self.validate_generator_report(report_with_yaba, core_doc)
+        self.assertTrue(
+            any("unexpected core: yabadabadoo" in error for error in gen_errors),
+            gen_errors,
+        )
+
+        # validate_generated accepts yabadabadoo without a 64-bit probe entry,
+        # and rejects an extra key on frontend.
+        systems_doc = {"version": 2, "platform": "mlp1", "systems": []}
+        yaba_only = {"version": 2, "platform": "mlp1", "cores": [yabadabadoo]}
+        self.assertEqual([], generator.validate_generated(yaba_only, systems_doc, {}))
+
+        bad_yaba = copy.deepcopy(yabadabadoo)
+        bad_yaba["frontend"]["extra"] = "nope"
+        bad_errors = generator.validate_generated(
+            {"version": 2, "platform": "mlp1", "cores": [bad_yaba]},
+            systems_doc,
+            {},
+        )
+        self.assertTrue(
+            any("invalid frontend" in error for error in bad_errors),
+            bad_errors,
+        )
 
     def test_report_rejects_missing_probe_source(self) -> None:
         report = copy.deepcopy(self.report)
@@ -877,6 +996,11 @@ class BuildReportContractTests(unittest.TestCase):
             for row in core_doc["cores"]
             if row.get("type") == "retroarch" and row.get("status") == "packaged"
         ]
+        packaged_spruce = [
+            row
+            for row in core_doc["cores"]
+            if generator.is_cores_spruce_packaged_core(row)
+        ]
         package_root = self.root / "package"
         for directory in ("defaults", "bin", "cores", "info"):
             (package_root / directory).mkdir(parents=True, exist_ok=True)
@@ -896,7 +1020,7 @@ class BuildReportContractTests(unittest.TestCase):
             (package_root / "cores" / row["file_name"]).write_bytes(b"")
             (package_root / "info" / row["info_name"]).write_bytes(b"")
 
-        one = packaged[0]
+        one = packaged_spruce[0]
         partial_report = {
             "requested_count": 1,
             "cores": [
@@ -913,8 +1037,8 @@ class BuildReportContractTests(unittest.TestCase):
         }
         inventory = {
             "umrk": {
-                "core_files": [row["file_name"] for row in packaged],
-                "info_files": [row["info_name"] for row in packaged],
+                "core_files": [row["file_name"] for row in packaged_spruce],
+                "info_files": [row["info_name"] for row in packaged_spruce],
             }
         }
         errors, _ = validator.validate_package_root(
@@ -926,7 +1050,7 @@ class BuildReportContractTests(unittest.TestCase):
         missing = [
             error for error in errors if "package contract build report missing core" in error
         ]
-        self.assertEqual(len(packaged) - 1, len(missing), errors)
+        self.assertEqual(len(packaged_spruce) - 1, len(missing), errors)
 
 
 class BuilderIdentityTests(unittest.TestCase):

@@ -124,6 +124,7 @@ def inventory_umrk(root: Path, warnings: list[str]) -> dict[str, Any]:
                     "info_file": core.get("info_name") if isinstance(core, dict) else None,
                     "core_type": core.get("type") if isinstance(core, dict) else None,
                     "core_status": core.get("status") if isinstance(core, dict) else None,
+                    "has_frontend": bool(core.get("frontend")) if isinstance(core, dict) else False,
                     "metadata_shape": "expanded",
                 }
             )
@@ -354,6 +355,8 @@ def build_parity_matrix(inventory: dict[str, Any]) -> list[dict[str, Any]]:
             status = "ready"
         elif core_available and not info_available:
             status = "missing_info"
+        elif mapping.get("has_frontend"):
+            status = "external_frontend"
         elif known_unsupported:
             status = "known_unsupported"
         elif umrk.get("core_dir_exists"):

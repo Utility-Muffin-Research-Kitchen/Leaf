@@ -225,6 +225,21 @@ def packaged_metadata_names(metadata: dict | None) -> tuple[set[str], set[str]]:
     return core_files, info_files
 
 
+def packaged_cores_spruce_names(metadata: dict | None) -> tuple[set[str], set[str]]:
+    if not metadata:
+        return set(), set()
+    core_files: set[str] = set()
+    info_files: set[str] = set()
+    for core in metadata.get("cores", {}).get("cores", []):
+        if not retroarch_generate_metadata.is_cores_spruce_packaged_core(core):
+            continue
+        if core.get("file_name"):
+            core_files.add(core["file_name"])
+        if core.get("info_name"):
+            info_files.add(core["info_name"])
+    return core_files, info_files
+
+
 def validate_phase2_metadata(metadata: dict, inventory: dict) -> tuple[list[str], list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
@@ -295,14 +310,15 @@ def validate_phase2_metadata(metadata: dict, inventory: dict) -> tuple[list[str]
                 errors.append(f"{core_id}: retroarch core missing config_folder")
 
             if status == "packaged":
-                if file_name not in source_cores:
-                    errors.append(f"{core_id}: metadata says packaged but source core is missing: {file_name}")
-                else:
-                    metadata_packaged_core_files.add(file_name)
-                if info_name not in source_info:
-                    errors.append(f"{core_id}: metadata says packaged but source info is missing: {info_name}")
-                else:
-                    metadata_packaged_info_files.add(info_name)
+                if retroarch_generate_metadata.is_cores_spruce_packaged_core(core):
+                    if file_name not in source_cores:
+                        errors.append(f"{core_id}: metadata says packaged but source core is missing: {file_name}")
+                    else:
+                        metadata_packaged_core_files.add(file_name)
+                    if info_name not in source_info:
+                        errors.append(f"{core_id}: metadata says packaged but source info is missing: {info_name}")
+                    else:
+                        metadata_packaged_info_files.add(info_name)
             elif file_name in source_cores:
                 errors.append(f"{core_id}: source core exists but metadata status is {status}: {file_name}")
         elif core_type == "path" and not core.get("path"):
@@ -715,11 +731,11 @@ def validate_build_report(
             f"build report library_name_status must be complete, got "
             f"{report.get('library_name_status')!r}"
         )
-    generated_packaged_count = len(packaged_metadata_names(metadata)[0])
+    generated_packaged_count = len(packaged_cores_spruce_names(metadata)[0])
     if require_full and not metadata:
         errors.append("full build-report validation requires cores metadata")
     if metadata and (require_full or requested_count == generated_packaged_count):
-        expected_core_files = packaged_metadata_names(metadata)[0]
+        expected_core_files = packaged_cores_spruce_names(metadata)[0]
         for core_file in sorted(expected_core_files - built_core_files):
             errors.append(f"full build report missing packaged core result: {core_file}")
         for core_file in sorted(built_core_files - expected_core_files):
@@ -864,12 +880,16 @@ def validate_package_root(
 
     if build_report:
         report_rows = built_report_rows_by_file(build_report)
+        expected_report_cores = packaged_cores_spruce_names(package_metadata)[0]
+        if not expected_report_cores:
+            expected_report_cores = expected_cores
         # A report may be useful as an advisory targeted-build check on its
         # own, but once a package root is supplied it is the release contract:
-        # every packaged RetroArch core must have one successful probe row.
-        for core_file in sorted(expected_cores - set(report_rows)):
+        # every packaged Cores-spruce RetroArch core must have one successful
+        # probe row.
+        for core_file in sorted(expected_report_cores - set(report_rows)):
             errors.append(f"package contract build report missing core: {core_file}")
-        for core_file in sorted(set(report_rows) - expected_cores):
+        for core_file in sorted(set(report_rows) - expected_report_cores):
             errors.append(f"package contract build report contains unexpected core: {core_file}")
         for core_file, row in sorted(report_rows.items()):
             if core_file not in package_cores:

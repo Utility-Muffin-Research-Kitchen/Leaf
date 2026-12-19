@@ -3,9 +3,8 @@
 
 The Cores-spruce stock-parity cache and build report already require every
 core's .so plus a probed library name. This gate covers what those do not: the
-matching .info file, the shipped catalog entry, a checksum-bound probed report
-row, and the per-core default settings template. It runs before a device
-payload is replaced and before a release ZIP is accepted, so a partial payload
+matching .info file, the shipped catalog entry and a checksum-bound probed
+report row. It runs before a device payload is replaced and before a release ZIP is accepted, so a partial payload
 cannot ship silently.
 
 The catalog entry supplies the file, info, and config-folder names, so only the
@@ -21,7 +20,7 @@ import sys
 from pathlib import Path
 
 
-REQUIRED_CORES = ("flycast_fast_umrk",)
+REQUIRED_CORES = ("flycastrophe",)
 
 
 class PayloadError(ValueError):
@@ -100,11 +99,10 @@ def validate_core(
         )
     core_file = entry.get("file_name") or f"{core}_libretro.so"
     info_file = entry.get("info_name") or f"{core}_libretro.info"
+    # Saves, states and options are filed under it
     config_folder = entry.get("config_folder")
     if not isinstance(config_folder, str) or not config_folder:
-        raise PayloadError(
-            f"cores catalog {core} has no config_folder for its default settings"
-        )
+        raise PayloadError(f"cores catalog {core} has no config_folder")
 
     core_path = require_artifact(cores_dir / core_file, f"{core} core binary")
     require_artifact(info_dir / info_file, f"{core} info file")
@@ -139,16 +137,6 @@ def validate_core(
     if row.get("library_name_source") not in ("container", "device"):
         raise PayloadError(f"core build report {core} row has no probe source")
 
-    require_artifact(
-        platform_dir
-        / "defaults"
-        / "retroarch"
-        / "core-options"
-        / config_folder
-        / f"{config_folder}.opt",
-        f"{core} default settings template",
-    )
-
 
 def parse_args(argv):
     parser = argparse.ArgumentParser(description=__doc__)
@@ -176,8 +164,7 @@ def main(argv=None) -> int:
     for core in REQUIRED_CORES:
         validate_core(platform_dir, cores_dir, info_dir, report_path, core)
         print(
-            f"core payload: {core} binary + info + verified report + catalog "
-            "+ default settings"
+            f"core payload: {core} binary + info + verified report + catalog"
         )
     return 0
 

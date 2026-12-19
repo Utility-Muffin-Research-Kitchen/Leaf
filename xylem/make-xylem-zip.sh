@@ -51,16 +51,29 @@ set -eu
 leaf=$(cd "$(dirname "$0")/.." && pwd)
 PLATFORM=mlp1
 print_version=0
+games=0
+emulators=
 prev=
 for a in "$@"; do
-	[ "$prev" != --platform ] || PLATFORM=$a
-	[ "$a" != --print-version ] || print_version=1
-	[ "$a" != --portmaster ] || {
+	case $prev in
+	--platform) PLATFORM=$a; prev=; continue ;;
+	--emulators) emulators=$a; prev=; continue ;;
+	--cores|--pak) prev=; continue ;;
+	esac
+	case $a in
+	--platform|--emulators|--cores|--pak)
+		prev=$a
+		[ "$a" != --cores ] || games=1
+		;;
+	--games) games=1 ;;
+	--print-version) print_version=1 ;;
+	--portmaster)
 		echo "make-xylem-zip: --portmaster is for lab staging: PortMaster reaches units through Pak Rat (org.umrk.portmaster-xylem)" >&2
 		exit 2
-	}
-	prev=$a
+		;;
+	esac
 done
+[ "$emulators" != all ] || emulators="mupen64plus flycast dsperate fun-drastic yabasanshiro yabadabadoo"
 case $PLATFORM in
 ""|*[!a-z0-9]*) echo "make-xylem-zip: bad platform '$PLATFORM'" >&2; exit 2 ;;
 esac
@@ -135,13 +148,15 @@ say "zipping $pkg"
 	zip -q -X -r "$zip" . -x "$release" -x '*.DS_Store' -x '._*' -x '*/._*'
 )
 
-python3 - "$zip" "$release" << 'EOF' || { rm -f "$zip"; die "refusing $zip"; }
-import re, stat, sys, zipfile
+python3 - "$zip" "$release" "$PLATFORM" "$games" "$emulators" << 'EOF' || { rm -f "$zip"; die "refusing $zip"; }
+import json, re, stat, sys, zipfile
 
-path, release = sys.argv[1], sys.argv[2]
+path, release, platform, games_flag, emulators_arg = sys.argv[1:6]
+platform_prefix = f".system/leaf/platforms/{platform}/"
 bad = []
 with zipfile.ZipFile(path) as z:
     infos = z.infolist()
+    names = {i.filename for i in infos}
     if infos[0].filename != release:
         bad.append(f"{release} isn't the first entry")
     if len(infos) >= 65535:
@@ -169,6 +184,60 @@ with zipfile.ZipFile(path) as z:
             bad.append(f"{n}: Nintendo DS BIOS or firmware")
         if re.search(r"(^|/)__pycache__(/|$)|\.py[co]$", n):
             bad.append(f"{n}: Python bytecode")
+        if "drastic" in n.lower():
+            allowed_fun_drastic = (
+                n.startswith(f"{platform_prefix}emulators/fun-drastic/")
+                or n == f"{platform_prefix}licenses/cores/fun_drastic.txt"
+            )
+            if not allowed_fun_drastic:
+                bad.append(f"{n}: unexpected drastic entry (only Fun DraStic is allowed)")
+        if (n.startswith(f"{platform_prefix}emulators/yabadabadoo/runtime/")
+                or n == f"{platform_prefix}emulators/yabadabadoo/runtime"):
+            bad.append(f"{n}: yabadabadoo must not bundle a runtime directory")
+
+    cores_md_entry = f"{platform_prefix}licenses/CORES.md"
+    if cores_md_entry not in names:
+        bad.append(f"missing {cores_md_entry}")
+    if not any(n.startswith(f"{platform_prefix}licenses/cores/") and not n.endswith("/") for n in names):
+        bad.append(f"missing {platform_prefix}licenses/cores/ entries")
+
+    for emu in emulators_arg.split():
+        if emu == "dsperate":
+            required = (
+                "emulators/dsperate/launch.sh",
+                "emulators/dsperate/ra-account-v1",
+                "emulators/dsperate/bin/dsperate",
+                "emulators/dsperate/bin/dsperate-notice",
+            )
+        elif emu == "yabadabadoo":
+            required = (
+                "cores/yabadabadoo_libretro.so",
+                "info/yabadabadoo_libretro.info",
+                "emulators/yabadabadoo/retroarch.sh",
+                "emulators/yabadabadoo/bin/retroarch",
+                "emulators/yabadabadoo/defaults/pulse-client.conf",
+            )
+        else:
+            required = (f"emulators/{emu}/launch.sh",)
+        for rel_file in required:
+            full = f"{platform_prefix}{rel_file}"
+            if full not in names:
+                bad.append(f"missing {full}")
+
+    cores_json_entry = f"{platform_prefix}defaults/cores.json"
+    if (games_flag == "1" or emulators_arg) and cores_md_entry in names and cores_json_entry in names:
+        cores_doc = json.loads(z.read(cores_json_entry).decode("utf-8"))
+        md_text = z.read(cores_md_entry).decode("utf-8")
+        listed = set()
+        for line in md_text.splitlines():
+            match = re.match(r"^\|\s*([a-z0-9_]+)(?:\s+\([^)]*\))?\s*\|", line)
+            if match:
+                listed.add(match.group(1))
+        for row in cores_doc.get("cores", []):
+            if (isinstance(row, dict) and row.get("status") == "packaged"
+                    and row.get("id") and row["id"] not in listed):
+                bad.append(f"packaged core {row['id']} is not named in {cores_md_entry}")
+
     with open(path, "rb") as f:
         f.seek(0, 2)
         f.seek(max(0, f.tell() - 4096))

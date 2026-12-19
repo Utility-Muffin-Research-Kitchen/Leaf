@@ -69,7 +69,8 @@ By default Leaf treats its parent directory as the workspace root:
   CentralScrutinizer/
   Fugazi/
   PPSSPP-spruce/
-  steward-fu-nds/
+  DSperate-pak/
+  Yabadabadoo-pak/
   N64-standalone/
   Flycast-standalone/
   retroarch-builds/
@@ -196,13 +197,16 @@ it in Pak Rat first. Staging takes the pak from
 `--bundled` asks of its paks. On both boards, the Ports runner uses the image's
 PortMaster runtime if it's available and the pak isn't installed.
 
-`--emulators "LIST"` stages standalone emulators (`mupen64plus`, `flycast`,
-`drastic`, `fun-drastic`, `yabasanshiro`, or `all`), each from its stock MLP1
-package, the same one `make stage-emulator` stages (`MLP1_<NAME>_PACKAGE`
-names another). Build the package first. They run as clients of the unit's
-Weston, which turns the picture for the panel: the session exports
-`LEAF_DISPLAY_SERVER=wayland`, and the launch scripts that drive the display
-themselves on stock switch to SDL's Wayland driver when they see it
+`--emulators "LIST"` stages emulators (`mupen64plus`, `flycast`, `dsperate`,
+`fun-drastic`, `yabasanshiro`, `yabadabadoo`, or `all`). The stock standalones
+come from their MLP1 packages (`MLP1_<NAME>_PACKAGE`), DSperate from
+`DSperate-pak/output/xylem/dsperate` (`MLP1_DSPERATE_PACKAGE`), and
+Yabadabadoo from `Yabadabadoo-pak/output/xylem/yabadabadoo`
+(`YABADABADOO_PACKAGE`, merged into the platform folder). Build each package
+first. Standalones run as clients of the unit's Weston, which turns the
+picture for the panel: the session exports `LEAF_DISPLAY_SERVER=wayland`, and
+the launch scripts that drive the display themselves on stock switch to SDL's
+Wayland driver when they see it
 (`umrk-workspace` `plans/xylem/standalone-emulators.md`).
 
 ```sh
@@ -315,10 +319,9 @@ make refresh-jawaka DEVICE=mlp1             # restart Jawaka/Loong GUI stack onl
 make stage-jawaka DEVICE=mlp1               # launcher payload only
 make stage-retroarch DEVICE=mlp1            # RetroArch binary + cores + info + shaders
 make stage-core-test CORE=np2kai DEVICE=mlp1 # testing only: one targeted, verified core
-make stage-emulator EMULATOR=drastic DEVICE=mlp1
 make stage-emulator EMULATOR=mupen64plus DEVICE=mlp1
 make stage-emulator EMULATOR=flycast DEVICE=mlp1
-make stage-emulators DEVICE=mlp1            # PPSSPP + DraStic + N64 + Dreamcast
+make stage-emulators DEVICE=mlp1            # standalone emulators
 make stage-app APP=ssh-server DEVICE=mlp1   # stage one app
 make stage-app APP=Thing-File DEVICE=mlp1
 make stage-app APP=CentralScrutinizer DEVICE=mlp1
@@ -652,19 +655,17 @@ retroarch-builds  -> Apps/shared/RetroArch.pak/
 ```
 
 Standalone game emulator payloads are staged under
-`.system/leaf/platforms/mlp1/emulators/`. PPSSPP is built from the UMRK
+`.system/leaf/platforms/<platform>/emulators/`. PPSSPP is built from the UMRK
 `PPSSPP-spruce` sibling repo. Mupen64Plus standalone is built from the
 `N64-standalone` sibling repo and launched as a selectable path core for the
 canonical `Roms/N64` library. Flycast standalone is built from the
-`Flycast-standalone` sibling repo and initially offered as a selectable
-alternate for the canonical `Roms/DC` library; RetroArch Flycast remains the
-default during compatibility soak. DraStic is packaged from the local
-`steward-fu-nds` sibling repo: Leaf bundles the cross-built steward SDL2 custom
-menu stack with the prebuilt `drastic64` binary, keeps runtime state under
-`state/drastic/`, and runs it through `SDL_VIDEODRIVER=NDS`. Single-emulator ADB
-staging also refreshes the platform defaults that Jawaka scans for packaged
-standalone launch targets. DraStic's in-game menu is handled by the steward
-custom menu, with Jawaka passing the MLP1 Menu button through to the emulator.
+`Flycast-standalone` sibling repo and offered as an alternate for `DC`,
+`NAOMI`, and `ATOMISWAVE` behind the Flycastrophe libretro core. DSperate is
+built from `DSperate-pak` as the Nintendo DS default (with `dsperate_tate` on
+`mlp1` and Fun DraStic as alternates). Yabadabadoo is built from
+`Yabadabadoo-pak` as the Saturn default (a 32-bit libretro core with its own
+32-bit RetroArch frontend under `emulators/yabadabadoo/`), with YabaSanshiro
+standalone as alternate.
 
 This is a hard cutover from the old `umrk-launcher`, `UMRK`, `.umrk`,
 `.userdata`, and `.umrk-launcher` layout. Leaf does not migrate or delete old
