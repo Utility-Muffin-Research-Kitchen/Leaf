@@ -101,7 +101,7 @@
 # without the hook it says how to start the session by hand.
 #
 # Builds with the sibling checkouts (JAWAKA_DIR, CATASTROPHE_DIR; by default
-# next to this repo, or under LEAF_WORKSPACE_DIR), in the MLP1 toolchain image
+# next to this repo, or under LEAF_WORKSPACE_DIR), in the xylem-toolchain image
 # (TOOLCHAIN_IMAGE). The payload is assembled in build/stage/PLATFORM-xylem/package.
 set -eu
 
@@ -148,7 +148,7 @@ host=${host:-${LEAF_XYLEM_HOST:-$LAB_HOST}}
 workspace=${LEAF_WORKSPACE_DIR:-$(cd "$leaf/.." && pwd)}
 JAWAKA_DIR=${JAWAKA_DIR:-$workspace/Jawaka}
 CATASTROPHE_DIR=${CATASTROPHE_DIR:-$workspace/Catastrophe}
-TOOLCHAIN_IMAGE=${TOOLCHAIN_IMAGE:-ghcr.io/utility-muffin-research-kitchen/mlp1-toolchain:local}
+TOOLCHAIN_IMAGE=${TOOLCHAIN_IMAGE:-ghcr.io/utility-muffin-research-kitchen/xylem-toolchain:local}
 CARD=/mnt/sdcard
 # Jawaka's board build folder
 JAWAKA_BUILD_DIR=${JAWAKA_XYLEM_BUILD_DIR:-$JAWAKA_DIR/build/$PLATFORM-xylem}

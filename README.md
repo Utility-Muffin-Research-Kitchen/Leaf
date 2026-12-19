@@ -117,13 +117,25 @@ the lab unit's address.
 
 ### Staging the payload
 
-`make xylem-stage` builds the `OS=xylem` launcher and copies it to the unit
-over SSH (`xylem/stage-xylem.sh`). Jawaka and Catastrophe must be checked out
-on their `xylem` branches. Point at them if they aren't the sibling checkouts:
+`make xylem-stage` builds the launcher and copies it to the unit over SSH
+(`xylem/stage-xylem.sh`). It builds in the `xylem-toolchain` image, which you
+pull once and tag `local`:
 
 ```sh
-make xylem-stage JAWAKA_DIR=../.worktrees/jawaka-xylem \
-  CATASTROPHE_DIR=../.worktrees/catastrophe-xylem XYLEM_HOST=10.61.0.1
+docker pull ghcr.io/utility-muffin-research-kitchen/xylem-toolchain:main
+docker tag ghcr.io/utility-muffin-research-kitchen/xylem-toolchain:main \
+  ghcr.io/utility-muffin-research-kitchen/xylem-toolchain:local
+```
+
+Set `TOOLCHAIN_IMAGE` to use another image. `make xylem-zip` needs the image's
+full `sha256:` ID there and refuses an `mlp1-toolchain` image.
+
+Jawaka and Catastrophe must be checked out on `main`. Point at them if they
+aren't the sibling checkouts:
+
+```sh
+make xylem-stage JAWAKA_DIR=../.worktrees/jawaka-main \
+  CATASTROPHE_DIR=../.worktrees/catastrophe-main XYLEM_HOST=10.61.0.1
 ```
 
 For the RG DS Plus, add `XYLEM_PLATFORM=rgdsplus`. Its host defaults to
@@ -170,7 +182,7 @@ make xylem-stage XYLEM_STAGE_FLAGS='--games --cores "snes9x pcsx_rearmed"'
   Thing-File, Fugazi and Joe's Calibrage (ssh-server waits for the OS's own
   Dropbear). It takes each one from its repo's build (`build/mlp1/package`,
   under `XYLEM_PAKS_WORKSPACE`, by default the workspace) and builds none of
-  them. Build the Catastrophe paks against Catastrophe's `xylem` branch: it
+  them. Build the Catastrophe paks against Catastrophe's `main` branch: it
   keeps the Leaf Gamepad on its raw button map, without which A and B come out
   swapped, and the script refuses a pak built without it.
 
@@ -180,7 +192,7 @@ staging refuses to replace a `PortMaster.pak` that Pak Rat installed: uninstall
 it in Pak Rat first. Staging takes the pak from
 `PortMaster-xylem/build/<platform>/package/` under `XYLEM_PAKS_WORKSPACE`
 (the workspace by default), and `PORTMASTER_XYLEM_DIR` points at another
-`PortMaster-xylem` checkout. Build it against Catastrophe's `xylem` branch, as
+`PortMaster-xylem` checkout. Build it against Catastrophe's `main` branch, as
 `--bundled` asks of its paks. On both boards, the Ports runner uses the image's
 PortMaster runtime if it's available and the pak isn't installed.
 

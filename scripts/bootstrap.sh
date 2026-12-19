@@ -26,6 +26,7 @@ url_for() {
         Fun-Drastic-src)             echo "https://github.com/Utility-Muffin-Research-Kitchen/Fun-Drastic-src.git" ;;
         retroarch-builds)            echo "https://github.com/Utility-Muffin-Research-Kitchen/retroarch-builds.git" ;;
         Cores-spruce)                echo "https://github.com/Utility-Muffin-Research-Kitchen/Cores-spruce.git" ;;
+        xylem-toolchain)             echo "https://github.com/Utility-Muffin-Research-Kitchen/xylem-toolchain.git" ;;
         mlp1-toolchain)              echo "https://github.com/Utility-Muffin-Research-Kitchen/mlp1-toolchain.git" ;;
         miniloong-launcher-switcher) echo "https://github.com/Helaas/miniloong-launcher-switcher.git" ;;
         miniloong-adb-keeper)        echo "https://github.com/Helaas/miniloong-adb-keeper.git" ;;

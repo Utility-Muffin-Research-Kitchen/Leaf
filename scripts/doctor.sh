@@ -5,7 +5,7 @@ set -uo pipefail
 
 LEAF_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORKSPACE_DIR="${LEAF_WORKSPACE_DIR:-${WORKSPACE_DIR:-$(cd "$LEAF_ROOT/.." && pwd)}}"
-TOOLCHAIN_IMAGE="${TOOLCHAIN_IMAGE:-ghcr.io/utility-muffin-research-kitchen/mlp1-toolchain:local}"
+TOOLCHAIN_IMAGE="${TOOLCHAIN_IMAGE:-ghcr.io/utility-muffin-research-kitchen/xylem-toolchain:local}"
 fail=0
 
 pass() { printf "PASS  %s\n" "$1"; }
@@ -31,16 +31,16 @@ if command -v docker >/dev/null 2>&1; then
     if docker image inspect "$TOOLCHAIN_IMAGE" >/dev/null 2>&1; then
         pass "toolchain image present: $TOOLCHAIN_IMAGE"
     else
-        warn "toolchain image missing: $TOOLCHAIN_IMAGE (build it in mlp1-toolchain)"
+        warn "toolchain image missing: $TOOLCHAIN_IMAGE (build it in xylem-toolchain)"
     fi
 else
     die "docker not found (needed for cross-compile)"
 fi
 
-if [ -d "$WORKSPACE_DIR/mlp1-toolchain/.git" ]; then
-    pass "mlp1-toolchain repo present: $WORKSPACE_DIR/mlp1-toolchain"
+if [ -d "$WORKSPACE_DIR/xylem-toolchain/.git" ]; then
+    pass "xylem-toolchain repo present: $WORKSPACE_DIR/xylem-toolchain"
 else
-    warn "mlp1-toolchain repo missing (run: make bootstrap)"
+    warn "xylem-toolchain repo missing (run: make bootstrap)"
 fi
 
 exit $fail
