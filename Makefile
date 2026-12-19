@@ -77,7 +77,7 @@ help:
 	@echo "  make package-quiesce-smoke                test fail-closed stage-app service barrier"
 	@echo "  make xylem-session-test                   test the xylem lab session's power handoff (Docker)"
 	@echo "  make xylem-stage [XYLEM_PLATFORM=rgdsplus] [XYLEM_HOST=10.61.0.1]"
-	@echo "                                            build the OS=xylem launcher payload and copy it to a unit's card"
+	@echo "                                            build the xylem launcher payload and copy it to a unit's card"
 	@echo "  make xylem-zip TOOLCHAIN_IMAGE=sha256:... [LEAF_RELEASE_VERSION=...]"
 	@echo "                                            the same payload, with games, as a zip for a unit's LEAF drive"
 	@echo "    Add --portmaster to XYLEM_STAGE_FLAGS to lab-stage a prebuilt PortMaster.pak (xylem-zip refuses it)"
@@ -190,7 +190,7 @@ xylem-session-test:
 XYLEM_PLATFORM ?= mlp1
 XYLEM_HOST ?= $(shell sed -n 's/^LAB_HOST=//p' "xylem/boards/$(XYLEM_PLATFORM)" 2>/dev/null)
 
-# Jawaka and Catastrophe must be on their xylem branches (JAWAKA_DIR,
+# Uses sibling Jawaka and Catastrophe checkouts on main (JAWAKA_DIR,
 # CATASTROPHE_DIR); xylem/stage-xylem.sh says what it stages.
 xylem-stage:
 	@JAWAKA_DIR="$(JAWAKA_DIR)" CATASTROPHE_DIR="$(CATASTROPHE_DIR)" \

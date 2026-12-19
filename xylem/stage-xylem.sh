@@ -1,5 +1,5 @@
 #!/bin/sh
-# stage-xylem.sh: build Leaf's launcher payload for xylem (OS=xylem) and copy
+# stage-xylem.sh: build Leaf's launcher payload for xylem and copy
 # it to the card of a unit over SSH, where the OS starts it. With --games, also
 # what starting a game needs: RetroArch, cores, and a standalone emulator.
 #
@@ -81,7 +81,7 @@
 # Joe's Calibrage, from their builds where scripts/app-package-policy.sh says
 # (each repo's build/mlp1/package, under XYLEM_PAKS_WORKSPACE, by default the
 # workspace). It builds none of them. The Catastrophe paks must be built against
-# Catastrophe's xylem branch, whose raw button map for the Leaf Gamepad they
+# Catastrophe's main branch, whose raw button map for the Leaf Gamepad they
 # need (without it SDL maps the pad by position, A and B swapped); the script
 # refuses one built without it. A game's recording
 # isn't staged: it encodes with Rockchip's MPP, which mainline doesn't have.
@@ -101,9 +101,8 @@
 # without the hook it says how to start the session by hand.
 #
 # Builds with the sibling checkouts (JAWAKA_DIR, CATASTROPHE_DIR; by default
-# next to this repo, or under LEAF_WORKSPACE_DIR), Jawaka and Catastrophe on
-# their xylem branches, in the MLP1 toolchain image (TOOLCHAIN_IMAGE). The
-# payload is assembled in build/stage/PLATFORM-xylem/package.
+# next to this repo, or under LEAF_WORKSPACE_DIR), in the MLP1 toolchain image
+# (TOOLCHAIN_IMAGE). The payload is assembled in build/stage/PLATFORM-xylem/package.
 set -eu
 
 build=1
@@ -151,7 +150,7 @@ JAWAKA_DIR=${JAWAKA_DIR:-$workspace/Jawaka}
 CATASTROPHE_DIR=${CATASTROPHE_DIR:-$workspace/Catastrophe}
 TOOLCHAIN_IMAGE=${TOOLCHAIN_IMAGE:-ghcr.io/utility-muffin-research-kitchen/mlp1-toolchain:local}
 CARD=/mnt/sdcard
-# A Jawaka build with OS=xylem goes to its own folder
+# Jawaka's board build folder
 JAWAKA_BUILD_DIR=${JAWAKA_XYLEM_BUILD_DIR:-$JAWAKA_DIR/build/$PLATFORM-xylem}
 
 out=$leaf/build/stage/$PLATFORM-xylem
@@ -232,8 +231,7 @@ for f in systems.json cores.json retroarch.cfg arcade_names.txt manifest.json \
 	"retroarch/core-options/FlyCast Fast UMRK/FlyCast Fast UMRK.opt"; do
 	[ -f "$catalog/$f" ] || die "missing $catalog/$f"
 done
-grep -q 'JW_OS_XYLEM' "$JAWAKA_DIR/Makefile" || die "$JAWAKA_DIR has no OS=xylem build: use Jawaka's xylem branch"
-[ -f "$JAWAKA_DIR/ports/$PLATFORM/Makefile" ] || die "$JAWAKA_DIR doesn't build for $PLATFORM: use Jawaka's xylem branch"
+[ -f "$JAWAKA_DIR/ports/$PLATFORM/Makefile" ] || die "$JAWAKA_DIR doesn't build for $PLATFORM: use Jawaka's main branch"
 
 ssh_() {
 	key=${LEAF_XYLEM_SSH_KEY:-${GG_SSH_KEY:-}}
@@ -284,11 +282,11 @@ if [ "$bundled" = 1 ]; then
 			sh "$leaf/scripts/app-package-policy.sh" "$app" "$PAKS_WORKSPACE" "$PLATFORM") ||
 			die "no package policy for $app"
 		[ -f "$dir/pak.json" ] ||
-			die "no build of $app at $dir (make -C $PAKS_WORKSPACE/$app package-platform PLATFORM=$PLATFORM, against Catastrophe xylem)"
+			die "no build of $app at $dir (make -C $PAKS_WORKSPACE/$app package-platform PLATFORM=$PLATFORM, against Catastrophe main)"
 		case " $BUNDLED_CATASTROPHE_APPS " in
 		*" $app "*)
 			grep -q -a 'Leaf Gamepad' "$dir"/bin/* 2> /dev/null ||
-				die "$app at $dir was built without the Leaf Gamepad's raw map: build it against Catastrophe's xylem branch"
+				die "$app at $dir was built without the Leaf Gamepad's raw map: build it against Catastrophe's main branch"
 			;;
 		esac
 		paks="$paks$dir
@@ -301,7 +299,7 @@ if [ "$portmaster" = 1 ]; then
 		die "no PortMaster.pak with pak.json and launch-port.sh at $dir: build it for $PLATFORM first"
 	# Its settings app draws with Catastrophe, like the bundled paks
 	grep -q -a 'Leaf Gamepad' "$dir/bin/portmaster-settings" 2> /dev/null ||
-		die "PortMaster.pak at $dir was built without the Leaf Gamepad's raw map: build it against Catastrophe's xylem branch"
+		die "PortMaster.pak at $dir was built without the Leaf Gamepad's raw map: build it against Catastrophe's main branch"
 	validate_launch_policy "$dir"
 	paks="$paks$dir
 "
@@ -309,8 +307,8 @@ fi
 
 # ── Build ───────────────────────────────────────────────────────────────────
 if [ "$build" = 1 ]; then
-	say "building Jawaka ($PLATFORM, OS=xylem) in $JAWAKA_DIR"
-	make -C "$JAWAKA_DIR" "$PLATFORM" OS=xylem \
+	say "building Jawaka ($PLATFORM) in $JAWAKA_DIR"
+	make -C "$JAWAKA_DIR" "$PLATFORM" \
 		WORKSPACE_ROOT="$workspace" \
 		CATASTROPHE_DIR="$CATASTROPHE_DIR" \
 		MLP1_TOOLCHAIN_IMAGE="$TOOLCHAIN_IMAGE"
