@@ -300,6 +300,18 @@ EOF
     check "says why" has "$fx/version.log" "doesn't start with X.Y.Z"
     LEAF_RELEASE_VERSION=0.14.0.1 sh "$vrepo/xylem/make-xylem-zip.sh" --print-version >"$fx/version.log" 2>&1
     check "refuses what the gates would misread" [ "$?" -ne 0 ]
+    # min_xylem_version: xylem/min-xylem-version, or LEAF_MIN_XYLEM_VERSION,
+    # numbers joined by dots, checked before anything is built
+    check "the oldest xylem this Leaf runs on is numbers joined by dots" \
+        grep -Eqx '[0-9]+(\.[0-9]+)*' "$leaf/xylem/min-xylem-version"
+    LEAF_RELEASE_VERSION=0.15.0 sh "$vrepo/xylem/make-xylem-zip.sh" >"$fx/min.log" 2>&1
+    check "no xylem/min-xylem-version: refused" has "$fx/min.log" 'no xylem/min-xylem-version'
+    printf '0.2b\n' >"$vrepo/xylem/min-xylem-version"
+    LEAF_RELEASE_VERSION=0.15.0 sh "$vrepo/xylem/make-xylem-zip.sh" >"$fx/min.log" 2>&1
+    check "refuses a min_xylem_version that isn't numbers" has "$fx/min.log" "isn't numbers joined by dots"
+    LEAF_RELEASE_VERSION=0.15.0 LEAF_MIN_XYLEM_VERSION=0.2.1 TOOLCHAIN_IMAGE= \
+        sh "$vrepo/xylem/make-xylem-zip.sh" >"$fx/min.log" 2>&1
+    check "LEAF_MIN_XYLEM_VERSION wins, and the build goes on" has "$fx/min.log" 'TOOLCHAIN_IMAGE must be'
     printf 'ELF without the raw map\n' >"$pak/bin/portmaster-settings"
     sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform rgdsplus --portmaster >"$fx/raw-map.log" 2>&1
     check "rejects a PortMaster.pak built without the Leaf Gamepad's raw map" [ "$?" -ne 0 ]
