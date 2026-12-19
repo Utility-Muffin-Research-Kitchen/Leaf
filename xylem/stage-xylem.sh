@@ -53,9 +53,9 @@
 #
 # and with --games, under .system/leaf/platforms/PLATFORM/:
 #
-#   bin/retroarch, lib/retroarch, lib/ffmpeg      retroarch-builds' MLP1 output,
-#                                                 the binaries stock ships, with
-#                                                 the SDL and FFmpeg beside them
+#   bin/retroarch, lib/retroarch                  retroarch-builds' MLP1 output,
+#                                                 with its SDL beside it; also
+#                                                 lib/ffmpeg if it links FFmpeg
 #   cores/, info/                                 Cores-spruce's MLP1 output:
 #                                                 CORES (--cores), by default
 #                                                 snes9x and pcsx_rearmed
@@ -377,14 +377,18 @@ if [ "$games" = 1 ]; then
 		--binary "$RA_OUT/bin/retroarch" --manifest "$RA_OUT/build-manifest.json" \
 		--expected-patch-set "$(grep -v '^#' "$leaf/config/mlp1-retroarch-patch-set.txt" | grep -v '^$' | head -1)" \
 		--retroarch-builds-dir "$RETROARCH_BUILDS_DIR" > /dev/null || die "refusing to stage an unverified RetroArch"
-	mkdir -p "$platform_dir/bin" "$platform_dir/lib/retroarch" "$platform_dir/lib/ffmpeg" \
+	mkdir -p "$platform_dir/bin" "$platform_dir/lib/retroarch" \
 		"$platform_dir/cores" "$platform_dir/info" "$platform_dir/shaders" "$platform_dir/assets"
 	cp -f "$RA_OUT/bin/retroarch" "$platform_dir/bin/retroarch"
 	cp -f "$RA_OUT/build-manifest.json" "$platform_dir/bin/retroarch.build-manifest.json"
 	cp -f "$RA_OUT/lib/retroarch/libSDL2-2.0.so.0" "$platform_dir/lib/retroarch/"
-	# RetroArch links FFmpeg, so it needs these to start; the ffmpeg program,
-	# the recording preset and its script stay out (no MPP on mainline)
-	cp -f "$RA_OUT"/ffmpeg/flat/*.so.* "$platform_dir/lib/ffmpeg/"
+	# A RetroArch built with recording links FFmpeg and needs it to start; the
+	# ffmpeg program, the recording preset and its script stay out (no MPP on
+	# mainline). One built without it needs nothing here.
+	if grep -q -a 'libavcodec\.so' "$RA_OUT/bin/retroarch"; then
+		mkdir -p "$platform_dir/lib/ffmpeg"
+		cp -f "$RA_OUT"/ffmpeg/flat/*.so.* "$platform_dir/lib/ffmpeg/"
+	fi
 	# The cores' hashes against Cores-spruce's build report, as for stock
 	manifest=$(python3 "$CORES_SPRUCE_DIR/scripts/mlp1-core-report.py" manifest \
 		--report "$CORES_OUT/build-report.json" --cores-dir "$CORES_OUT/cores") ||
