@@ -9,11 +9,10 @@
 #                        [--no-build] [--no-wait] [--assemble-only] [HOST]
 #
 # The platform is the board: mlp1 (the default), or rgdsplus for the RG DS Plus;
-# xylem/boards has what differs. HOST defaults to Green Genes' unit of that board
-# over the USB cable (10.61.0.1 for the MLP1, 10.60.0.1 for the RG DS Plus). The
-# SSH key is LEAF_XYLEM_SSH_KEY, else GG_SSH_KEY, else ssh's own choice; there is
-# no host-key pinning (xylem makes a new host key every boot, and the link is
-# the cable).
+# xylem/boards has what differs. HOST defaults to the unit's USB address
+# (10.61.0.1 for the MLP1, 10.60.0.1 for the RG DS Plus). The SSH key is
+# LEAF_XYLEM_SSH_KEY, else GG_SSH_KEY, else ssh's own choice; there is no
+# host-key pinning (xylem makes a new host key every boot over the USB cable).
 #
 # The payload, in Leaf's card layout under the card's games partition
 # (/mnt/sdcard); no games. PLATFORM is the board's id:
@@ -54,16 +53,14 @@
 #
 # and with --games, under .system/leaf/platforms/PLATFORM/:
 #
-#   bin/retroarch, lib/retroarch                  retroarch-builds' MLP1 output,
-#                                                 with its SDL beside it; also
-#                                                 lib/ffmpeg if it links FFmpeg
-#   cores/, info/                                 Cores-spruce's MLP1 output:
+#   bin/retroarch, lib/retroarch                  retroarch-builds' output,
+#                                                 with its SDL beside it
+#   cores/, info/                                 Cores-spruce's output:
 #                                                 CORES (--cores), by default
 #                                                 snes9x and pcsx_rearmed
 #   shaders/, assets/                             RetroArch's shaders and menu
 #                                                 assets (retroarch-builds)
-#   emulators/ppsspp                              PPSSPP-spruce's package built
-#                                                 with MLP1_WAYLAND_WSI=ON
+#   emulators/ppsspp                              PPSSPP-spruce's package
 #
 # and RetroArch's own menu as an app, Apps/shared/RetroArch.pak, which
 # retroarch-builds packages (make package-platform PLATFORM=PLATFORM).
@@ -72,33 +69,28 @@
 # fun-drastic, yabasanshiro, yabadabadoo, or all of them): each standalone at
 # .system/leaf/platforms/PLATFORM/emulators/NAME (MLP1_<NAME>_PACKAGE), and
 # yabadabadoo (YABADABADOO_PACKAGE) merged into the platform folder. Their
-# launch scripts draw as Wayland clients when the session says
-# LEAF_DISPLAY_SERVER=wayland (umrk-workspace plans/xylem/standalone-emulators.md).
+# launch scripts run as Wayland clients under Weston.
 #
 # plus each --pak DIR (a built .pak folder) at Apps/PLATFORM/. --portmaster,
-# for lab staging, adds the prebuilt build/PLATFORM/package/PortMaster.pak
+# for SSH staging, adds the prebuilt build/PLATFORM/package/PortMaster.pak
 # from PORTMASTER_XYLEM_DIR (default XYLEM_PAKS_WORKSPACE/PortMaster-xylem);
 # units get PortMaster from Pak Rat, so the zip refuses it, and sending
 # refuses to replace a PortMaster.pak that Pak Rat installed.
-# --bundled adds the paks a Leaf release bundles (stock's STAGE_APPS without
-# ssh-server, which waits for the OS's own Dropbear): Central Scrutinizer, Thing-File, Fugazi and
-# Joe's Calibrage, from their builds where scripts/app-package-policy.sh says
-# (each repo's build/mlp1/package, under XYLEM_PAKS_WORKSPACE, by default the
-# workspace). It builds none of them. The Catastrophe paks must be built against
-# Catastrophe's main branch, whose raw button map for the Leaf Gamepad they
-# need (without it SDL maps the pad by position, A and B swapped); the script
-# refuses one built without it. A game's recording
-# isn't staged: it encodes with Rockchip's MPP, which mainline doesn't have.
-# The binaries in --games are built with the MLP1 (stock) toolchain, whose
-# Cortex-A55 code every board here runs, and the script checks on the unit that
+# --bundled adds the four bundled paks (Central Scrutinizer, Thing-File,
+# Fugazi, and Joe's Calibrage) from their builds where
+# scripts/app-package-policy.sh says (under XYLEM_PAKS_WORKSPACE, by default
+# the workspace). It builds none of them. The Catastrophe paks must be built
+# against Catastrophe's main branch, whose raw button map for the Leaf Gamepad
+# they need; the script refuses one built without it. Both boards run the same
+# Cortex-A55 core and emulator binaries, and sending checks on the unit that
 # the image's loader resolves each of them.
 #
-# No launcher/lib: the image has the libraries (SDL2_ttf, SDL2_image,
+# No launcher/lib: the image ships the runtime libraries (SDL2_ttf, SDL2_image,
 # libcurl over OpenSSL 3, SQLite with FTS5). The script checks the unit for
 # them first and stops if one is missing.
 #
-# On the unit it stops if it's another board or a game runs, then stops Leaf (/etc/init.d/leaf stop,
-# Green Genes' boot hook), replaces the launcher and the platform files it
+# On the unit it stops if it's another board or a game runs, then stops Leaf
+# (/etc/init.d/leaf stop), replaces the launcher and the platform files it
 # stages (never .userdata, .umrk, games or anything else on the card; cores and
 # emulators it doesn't stage stay), then lets the hook start it again and
 # waits for the launcher to come up (--no-wait: doesn't wait). On an image
@@ -161,7 +153,7 @@ out=$leaf/build/stage/$PLATFORM-xylem
 pkg=$out/package
 platform_dir=$pkg/.system/leaf/platforms/$PLATFORM
 launcher=$platform_dir/launcher
-BINS="jawakad jawaka-launcher jawaka-menu jawaka-osd jawaka-platformctl jawaka-inhibitctl jawaka-retroarchctl jawaka-retroarch-runner jawaka-update-runner"
+BINS="jawakad jawaka-launcher jawaka-menu jawaka-osd jawaka-platformctl jawaka-inhibitctl jawaka-retroarchctl jawaka-retroarch-runner"
 [ "$LED_RING" = 0 ] || BINS="$BINS jawaka-ledd"
 # The program that draws on a second screen, only for a board that has one
 [ "${SECOND_SCREEN:-0}" = 0 ] || BINS="$BINS jawaka-second-screen"
@@ -308,8 +300,8 @@ if [ "$send" = 1 ]; then
 		echo $pids
 	')
 	[ -z "$running" ] || die "a game runs on $host (pid $running): quit it first"
-	# --portmaster is lab staging: a PortMaster.pak that Pak Rat installed
-	# stays Pak Rat's, as scripts/adb-stage-app-package.sh keeps it
+	# --portmaster is for SSH staging: a PortMaster.pak that Pak Rat installed
+	# stays owned by Pak Rat.
 	if [ "$portmaster" = 1 ]; then
 		owner=$(ssh_ "db=$CARD/.umrk/$PLATFORM/library.db; [ -f \$db ] || exit 0
 			command -v sqlite3 > /dev/null || { echo '?'; exit 0; }
@@ -396,8 +388,7 @@ done
 cp -f "$catalog/manifest.json" "$platform_dir/manifest.json"
 mkdir -p "$platform_dir/licenses"
 cp -Rf "$leaf/stage/licenses/." "$platform_dir/licenses/"
-# Compiled UI translations, as stage/mlp1.mk does: a table with no reviewed
-# entries isn't shipped
+# Compiled UI translations: tables with no reviewed entries are skipped.
 mkdir -p "$platform_dir/i18n"
 for po in "$JAWAKA_DIR"/i18n/*.po; do
 	[ -f "$po" ] || continue
@@ -410,18 +401,14 @@ if [ -d "$JAWAKA_DIR/platform/$PLATFORM/platform.d" ]; then
 	cp -Rf "$JAWAKA_DIR/platform/$PLATFORM/platform.d/." "$platform_dir/platform.d/"
 fi
 find "$platform_dir/platform.d" -type f -exec chmod 755 {} +
-# What xylem needs on top of the stock defaults, or in place of them
+# Overlay xylem-specific files (Ports runner, Leaf Gamepad RetroArch autoconfig).
 cp -Rf "$leaf/xylem/overlay/." "$platform_dir/"
-# RetroArch's menu assets: stock's staging copies them into RetroArch's own
-# folder under .umrk, which this leaves alone, so its default points at the
-# payload's
+# Point RetroArch's default assets_directory at the staged payload assets.
 printf '\nassets_directory = "%s"\n' "$CARD/.system/leaf/platforms/$PLATFORM/assets" >> "$platform_dir/defaults/retroarch.cfg"
 
 # ── Games ───────────────────────────────────────────────────────────────────
-# stage/mlp1.mk's own sources, checks and layout (its targets build for stock
-# and stage over ADB, so the copying is here)
 if [ "$games" = 1 ]; then
-	[ -f "$RA_OUT/bin/retroarch" ] || die "no RetroArch in $RA_OUT (make stage-retroarch builds it)"
+	[ -f "$RA_OUT/bin/retroarch" ] || die "no RetroArch in $RA_OUT (build it in retroarch-builds first)"
 	[ -f "$RA_APP/pak.json" ] && [ -f "$RA_APP/launch.sh" ] ||
 		die "no RetroArch.pak at $RA_APP (make -C $RETROARCH_BUILDS_DIR package-platform PLATFORM=$PLATFORM)"
 	# One from before xylem takes every card at /mnt/sdcard for an MLP1's
@@ -433,19 +420,15 @@ if [ "$games" = 1 ]; then
 		--binary "$RA_OUT/bin/retroarch" --manifest "$RA_OUT/build-manifest.json" \
 		--expected-patch-set "$(grep -v '^#' "$leaf/config/mlp1-retroarch-patch-set.txt" | grep -v '^$' | head -1)" \
 		--retroarch-builds-dir "$RETROARCH_BUILDS_DIR" > /dev/null || die "refusing to stage an unverified RetroArch"
+	if grep -q -a 'libavcodec\.so' "$RA_OUT/bin/retroarch"; then
+		die "refusing RetroArch linked against libavcodec ($RA_OUT/bin/retroarch): build RetroArch without FFmpeg"
+	fi
 	mkdir -p "$platform_dir/bin" "$platform_dir/lib/retroarch" \
 		"$platform_dir/cores" "$platform_dir/info" "$platform_dir/shaders" "$platform_dir/assets"
 	cp -f "$RA_OUT/bin/retroarch" "$platform_dir/bin/retroarch"
 	cp -f "$RA_OUT/build-manifest.json" "$platform_dir/bin/retroarch.build-manifest.json"
 	cp -f "$RA_OUT/lib/retroarch/libSDL2-2.0.so.0" "$platform_dir/lib/retroarch/"
-	# A RetroArch built with recording links FFmpeg and needs it to start; the
-	# ffmpeg program, the recording preset and its script stay out (no MPP on
-	# mainline). One built without it needs nothing here.
-	if grep -q -a 'libavcodec\.so' "$RA_OUT/bin/retroarch"; then
-		mkdir -p "$platform_dir/lib/ffmpeg"
-		cp -f "$RA_OUT"/ffmpeg/flat/*.so.* "$platform_dir/lib/ffmpeg/"
-	fi
-	# The cores' hashes against Cores-spruce's build report, as for stock
+	# Verify core hashes against Cores-spruce's build report.
 	manifest=$(python3 "$CORES_SPRUCE_DIR/scripts/mlp1-core-report.py" manifest \
 		--report "$CORES_OUT/build-report.json" --cores-dir "$CORES_OUT/cores") ||
 		die "Cores-spruce's build report doesn't verify"
@@ -460,8 +443,6 @@ if [ "$games" = 1 ]; then
 	python3 "$RETROARCH_BUILDS_DIR/scripts/mlp1_asset_bundle.py" validate --output "$RA_OUT/assets" > /dev/null
 	cp -Rf "$RA_OUT/assets/." "$platform_dir/assets/"
 	if [ -f "$PPSSPP_PACKAGE/manifest.json" ]; then
-		grep -q '"vulkan-wayland"' "$PPSSPP_PACKAGE/manifest.json" ||
-			die "$PPSSPP_PACKAGE is stock's PPSSPP: package it with MLP1_WAYLAND_WSI=ON (PPSSPP_PACKAGE)"
 		mkdir -p "$platform_dir/emulators"
 		cp -Rf "$PPSSPP_PACKAGE" "$platform_dir/emulators/ppsspp"
 	else
@@ -480,9 +461,6 @@ if [ -n "$emulators" ]; then
 				"$platform_dir/emulators/yabadabadoo/bin/retroarch"
 			;;
 		*)
-			# One that drives KMS itself on stock has to know the Wayland path
-			! grep -q kmsdrm "$d/launch.sh" || grep -q LEAF_DISPLAY_SERVER "$d/launch.sh" ||
-				say "warning: $e's launch.sh drives KMS and predates the Wayland path (LEAF_DISPLAY_SERVER): it won't draw on xylem"
 			cp -Rf "$d" "$platform_dir/emulators/$e"
 			;;
 		esac

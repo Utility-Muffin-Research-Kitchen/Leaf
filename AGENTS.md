@@ -1,6 +1,7 @@
 # Leaf Agent Instructions
 
-Leaf is the deploy/orchestration repo for the UMRK launcher workspace.
+Leaf is the deploy and orchestration repo for the UMRK launcher workspace on
+xylem (supporting `mlp1` and `rgdsplus`).
 
 When the private sibling docs repo is present, use it for cross-repo
 architecture, ownership boundaries, runtime path conventions, and device
@@ -9,12 +10,12 @@ details:
 ```text
 ../umrk-workspace/AGENTS.md
 ../umrk-workspace/docs/runtime-paths.md
-../umrk-workspace/plans/leaf-repo-split-and-sd-layout-cleanup.md
 ```
 
 Keep product builds in their owning repos. Leaf may call those build/package
-targets, assemble deploy payloads, and stage files to a device, but it should
-not reimplement Jawaka, Catastrophe, RetroArch, core, app, or toolchain builds.
+targets, assemble deploy payloads, and stage or zip files for a device, but it
+must not reimplement Jawaka, Catastrophe, RetroArch, core, app, or toolchain
+builds.
 
 Default workspace layout is sibling-based:
 
@@ -24,13 +25,20 @@ UMRK/
   Catastrophe/
   Jawaka/
   Thing-File/
-  ssh-server/
+  CentralScrutinizer/
+  Fugazi/
+  joes-calibrage/
+  PPSSPP-spruce/
+  DSperate-pak/
+  Yabadabadoo-pak/
   N64-standalone/
+  Flycast-standalone/
+  Yabasanshiro-standalone/
+  Fun-Drastic-standalone/
+  Fun-Drastic-src/
   retroarch-builds/
   Cores-spruce/
-  mlp1-toolchain/
-  miniloong-launcher-switcher/
-  miniloong-adb-keeper/
+  xylem-toolchain/
   umrk-workspace/      # optional internal docs/plans, only with access
 ```
 

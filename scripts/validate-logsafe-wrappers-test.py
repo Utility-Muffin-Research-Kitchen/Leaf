@@ -9,7 +9,6 @@ drift that would quietly reintroduce it.
 
 from __future__ import annotations
 
-import os
 import subprocess
 import tempfile
 from pathlib import Path
@@ -320,12 +319,13 @@ expect_reject("quotes nested in a parameter expansion do not hide later writes",
     ),
 })
 
-# Execute the release's final platform-validation block against a completed
-# fixture. This catches a missing gate after the emulator/app packaging steps,
-# even when the earlier launcher-only assembly gate passes.
-release_script = (LEAF_ROOT / "scripts/make-sd-release-zip.sh").read_text()
-final_checks = release_script.split('    validate_portmaster_integration "$RELEASE_ROOT"\n', 1)[1]
-final_checks = final_checks.split('    audit_mlp1_build_tuning "$RELEASE_ROOT"', 1)[0]
+# Verify stage-xylem.sh runs the log-safety gate on the assembled platform
+# tree after emulator and pak staging, and exercise that gate directly.
+stage_script = (LEAF_ROOT / "xylem/stage-xylem.sh").read_text(encoding="utf-8")
+if 'validate-logsafe-wrappers.py' not in stage_script:
+    FAILURES.append("stage-xylem.sh no longer invokes validate-logsafe-wrappers.py")
+if 'validate_launch_policy "$platform_dir"' not in stage_script:
+    FAILURES.append("stage-xylem.sh no longer gates the assembled platform_dir")
 for name, body, expected in (
     ("safe", wrapper("log ok\n"), None),
     ("missing preamble", "#!/bin/sh\nset -eu\n", "LOGSAFE002"),
@@ -335,14 +335,12 @@ for name, body, expected in (
         root = Path(tmp)
         package = root / "platforms/mlp1/emulators/ppsspp"
         package.mkdir(parents=True)
-        (package / "launch.sh").write_text(body)
-        result = subprocess.run(
-            ["bash", "-eu", "-c", final_checks], capture_output=True, text=True,
-            env=dict(os.environ, LEAF_ROOT=str(LEAF_ROOT), RELEASE_ROOT=str(root)))
+        (package / "launch.sh").write_text(body, encoding="utf-8")
+        result = run(root / "platforms/mlp1")
         if expected is None and result.returncode != 0:
-            FAILURES.append(f"final release gate ({name}): {result.stderr}")
+            FAILURES.append(f"final platform gate ({name}): {result.stderr}")
         elif expected and (result.returncode == 0 or expected not in result.stderr):
-            FAILURES.append(f"final release gate ({name}): expected {expected} rejection")
+            FAILURES.append(f"final platform gate ({name}): expected {expected} rejection")
 
 if FAILURES:
     for failure in FAILURES:

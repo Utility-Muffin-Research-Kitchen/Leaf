@@ -1,33 +1,23 @@
 #!/bin/sh
-# leaf-xylem-session: Leaf's session on xylem, for the lab (Green Genes'
-# images). It runs jawakad from Leaf's payload on the card, starts it again
-# after a crash, and serves Jawaka's power handoff: once jawakad has finished
-# a power-off or reboot, it closes storage (sync, every persistent mount
-# read-only) and calls the kernel.
+# leaf-xylem-session: Leaf's session supervisor on xylem. It runs jawakad from
+# Leaf's payload on the card, restarts it after a crash, and handles Jawaka's
+# power handoff: once jawakad finishes a power-off or reboot, it closes storage
+# (sync, every persistent mount read-only) and calls the kernel.
 #
-# It lives in the payload at one fixed path, which the OS's boot hook starts
-# (Green Genes: /etc/init.d/leaf, respawned by init):
+# It lives in the payload at one fixed path started by the OS boot hook
+# (/etc/init.d/leaf, respawned by init):
 #
 #   <card>/.system/leaf/platforms/<platform>/launcher/leaf-xylem-session
 #
-# and takes the card root and the platform (mlp1, rgdsplus) from that path. Run
-# from anywhere else, the card is /mnt/sdcard (xylem's games partition) and the
-# platform mlp1, unless LEAF_XYLEM_ROOT and PLATFORM say otherwise.
-# xylem/stage-xylem.sh stages it with the rest of the payload, and the board's
-# facts beside it (launcher/board, from xylem/boards).
+# and derives the card root and platform (mlp1, rgdsplus) from that path. Run
+# from anywhere else, the card defaults to /mnt/sdcard (xylem's games
+# partition) and the platform to mlp1, unless LEAF_XYLEM_ROOT and PLATFORM
+# override them. xylem/stage-xylem.sh stages it with the rest of the payload
+# and copies the board facts beside it (launcher/board, from xylem/boards).
 #
 #   leaf-xylem-session [start]   run the session in the foreground
 #   leaf-xylem-session stop      stop jawakad, then the session
 #   leaf-xylem-session status    the session's and jawakad's pids
-#
-# A minimal port of miniloong-launcher-switcher's device/umrk-leaf-session
-# (environment, generations, crash guard, power handoff, pause on an
-# unverified stop, the power and pause screens) and
-# device/umrk-power-transition (the storage barrier), which stay stock-only.
-# Not ported: the marker and the hand-off to stock, storage repair and the
-# card pre-arm, SD exec remounts, ADB, the boot animation, loong_power and
-# loong_light, the PulseAudio supervisor, Wi-Fi workers, the usbmount lock,
-# the critical-battery rule and forcing power with a held key.
 #
 # The handshake is Jawaka's (internal/platform/power_request.h): a fresh
 # mode-0700 directory per jawakad generation, holding `ready` ("1\n"), named
@@ -108,9 +98,8 @@ say() {
 }
 
 # ── Environment ─────────────────────────────────────────────────────────────
-# umrk-workspace docs/runtime-paths.md, as the stock session and wrapper set
-# it, rooted at $ROOT. Explicit variables win; Jawaka's own fallbacks would
-# point at /mnt/sdcard, so every one is set.
+# Leaf's runtime path contract rooted at $ROOT. Explicit variables win;
+# every variable is exported so children see the resolved card and platform.
 leaf_env() {
     export PLATFORM="${PLATFORM:-$SELF_PLATFORM}"
     export DEVICE="${DEVICE:-$PLATFORM}"
@@ -138,9 +127,6 @@ leaf_env() {
     export LOGS_PATH="${LOGS_PATH:-$USERDATA_PATH/logs}"
     export UMRK_INTERNAL_DATA_PATH="${UMRK_INTERNAL_DATA_PATH:-$sd/.umrk/$PLATFORM}"
     i="$UMRK_INTERNAL_DATA_PATH"
-    export UMRK_MARKER_PATH="${UMRK_MARKER_PATH:-$p/enabled}"
-    export UMRK_ADB_MARKER_PATH="${UMRK_ADB_MARKER_PATH:-$i/adb-enabled}"
-    export UMRK_BOOT_SPLASH_DISABLED_PATH="${UMRK_BOOT_SPLASH_DISABLED_PATH:-$i/boot-splash-disabled}"
     export ROMS_PATH="${ROMS_PATH:-$sd/Roms}"
     export IMAGES_PATH="${IMAGES_PATH:-$sd/Images}"
     export MUSIC_PATH="${MUSIC_PATH:-$sd/Music}"
@@ -156,9 +142,8 @@ leaf_env() {
     export UMRK_RETROARCH_SHADERS_DIR="${UMRK_RETROARCH_SHADERS_DIR:-$p/shaders}"
     export UMRK_RETROARCH_USER_SHADERS_DIR="${UMRK_RETROARCH_USER_SHADERS_DIR:-$i/retroarch/.config/retroarch/shaders}"
     export UMRK_RETROARCH_CONFIG_DIR="${UMRK_RETROARCH_CONFIG_DIR:-$i/retroarch/.config/retroarch/config}"
-    # Both slots in every list, as on stock (PATH-2). The second slot's card is
-    # where Green Genes' images mount it, /roms (Jawaka's xylem build uses the
-    # same default); Jawaka checks mountinfo.
+    # Both card slots in every list (PATH-2). The second slot is mounted at
+    # /roms on xylem; Jawaka checks mountinfo before using it.
     export UMRK_SECONDARY_SDCARD_PATH="${UMRK_SECONDARY_SDCARD_PATH:-/roms}"
     s="$UMRK_SECONDARY_SDCARD_PATH"
     export UMRK_ENV_VERSION="${UMRK_ENV_VERSION:-2}"
@@ -188,15 +173,9 @@ leaf_env() {
     export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}"
     export SDL_VIDEODRIVER="${SDL_VIDEODRIVER:-wayland}"
     export SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS="${SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS:-1}"
-    # Every program is a Wayland client here: Jawaka's direct-DRM handoff, for
-    # standalone emulators that drive the panel themselves, stops and starts
-    # stock's Weston by its init script, and the display's one DRM master on
-    # mainline is the compositor.
+    # Every program is a Wayland client on xylem; Weston is the display's DRM
+    # master and rotates the output for the panel.
     export JAWAKA_DIRECT_DRM="${JAWAKA_DIRECT_DRM:-0}"
-    # And the standalone emulators' launch scripts are told so: they draw
-    # through SDL's Wayland driver, upright, and let Weston turn the picture
-    # for the panel (umrk-workspace plans/xylem/standalone-emulators.md).
-    # Stock never sets it.
     export LEAF_DISPLAY_SERVER="${LEAF_DISPLAY_SERVER:-wayland}"
     # The board's screen; a payload without the board file is the MLP1's.
     SCREEN_WIDTH=960
@@ -214,15 +193,10 @@ leaf_env() {
     export JAWAKA_RETROARCH_CORES_DIR="${JAWAKA_RETROARCH_CORES_DIR:-$CORES_PATH}"
     # Owned by this session: always its own.
     export UMRK_CLEAN_EXIT_SENTINEL="$STATE/clean-exit"
-    export UMRK_EXIT_TO_STOCK_SENTINEL="$STATE/exit-to-stock"
     [ ! -d "$l/lib" ] || export LD_LIBRARY_PATH="$l/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
     export PATH="${PATH:-/usr/sbin:/usr/bin:/sbin:/bin}"
     LOG="${UMRK_LAUNCHER_LOG:-$LOGS_PATH/leaf-xylem-session.log}"
     DAEMON="${LEAF_XYLEM_DAEMON:-$UMRK_BIN_PATH/jawakad}"
-    # A stock-staged bundle carries jawakad renamed.
-    if [ ! -x "$DAEMON" ] && [ -x "$UMRK_BIN_PATH/loong_pangu" ]; then
-        DAEMON="$UMRK_BIN_PATH/loong_pangu"
-    fi
 }
 
 preflight() {
@@ -239,17 +213,12 @@ preflight() {
 }
 
 # ── RetroArch's shaders ─────────────────────────────────────────────────────
-# Leaf's presets ship in the release tree ($UMRK_RETROARCH_SHADERS_DIR), but
-# RetroArch browses them, and Jawaka's in-game picker loads them, from the
-# durable user tree ($UMRK_RETROARCH_USER_SHADERS_DIR): its leaf-recommended
-# is the only place the picker may load a preset from. On stock the installer
-# copies both of Leaf's namespaces there after every install
-# (miniloong-launcher-switcher's sync_leaf_shaders); on xylem the installer is
-# the OS's, which doesn't, so the session does it, once per release: the
-# release's manifest, kept in Leaf's control state, says which one the copy
-# is. As on stock, Leaf's namespaces are replaced whole and the rest of the
-# folder (custom, the online updater's) is the user's. A failure is logged and
-# the session goes on: games run without shaders.
+# Leaf's presets ship in the release tree ($UMRK_RETROARCH_SHADERS_DIR), while
+# RetroArch browses them and Jawaka's in-game picker loads them from the
+# durable user tree ($UMRK_RETROARCH_USER_SHADERS_DIR). The session syncs both
+# Leaf namespaces once per release, tracked by the release manifest in Leaf's
+# control state. Leaf's namespaces are replaced whole and user folders (custom,
+# online updater) stay untouched. A failure is logged and the session goes on.
 sync_shaders() {
     src="$UMRK_RETROARCH_SHADERS_DIR"
     dst="$UMRK_RETROARCH_USER_SHADERS_DIR"
@@ -391,7 +360,7 @@ power_available() {
 # and the generation: an old request never reaches a new daemon.
 run_generation() {
     cd "$UMRK_LAUNCHER_PATH" 2>/dev/null || cd / || return 1
-    rm -f "$UMRK_CLEAN_EXIT_SENTINEL" "$UMRK_EXIT_TO_STOCK_SENTINEL"
+    rm -f "$UMRK_CLEAN_EXIT_SENTINEL"
     if ! request_dir="$(mktemp -d "$RUN_DIR/umrk-power.XXXXXX")" ||
         ! chmod 700 "$request_dir"; then
         log_msg "could not create a power request directory in $RUN_DIR"
@@ -455,10 +424,6 @@ session_start() {
             log_msg "session stopped"
             break
         fi
-        if [ -e "$UMRK_EXIT_TO_STOCK_SENTINEL" ]; then
-            log_msg "exit to stock requested; xylem has no stock UI, so the session stops"
-            break
-        fi
         if [ -e "$UMRK_CLEAN_EXIT_SENTINEL" ]; then
             CRASHES=""
         else
@@ -487,9 +452,9 @@ session_stop() {
     jpid="$(cat "$STATE/jawakad.pid" 2>/dev/null)"
     name="${LEAF_XYLEM_DAEMON:-jawakad}"
     case "$(cat "$PROC/${jpid:-x}/comm" 2>/dev/null)" in
-        jawakad|loong_pangu|"${name##*/}") kill -TERM "$jpid" 2>/dev/null ;;
+        jawakad|"${name##*/}") kill -TERM "$jpid" 2>/dev/null ;;
     esac
-    # jawakad's own shutdown ceiling is about 15 s (the stock session's).
+    # jawakad's shutdown ceiling is about 15 s.
     polls=0
     while kill -0 "$pid" 2>/dev/null && [ "$polls" -lt 200 ]; do
         sleep .1
@@ -518,12 +483,9 @@ session_status() {
 }
 
 # ── Screens ─────────────────────────────────────────────────────────────────
-# What the panel shows once jawakad has gone. Stock's session shows its pauses
-# as loong_transition pictures (show_power_screen); here Jawaka's OSD draws one
-# screen per process, `jawaka-osd --screen NAME` (Jawaka xylem, osd_screen.h):
-# over Weston while it runs, and into the framebuffer, which the kernel puts
-# back on the panel the moment the barrier stops Weston. Before, the end of
-# every power-off showed the OS's boot screen again there.
+# What the panel shows once jawakad has gone. Jawaka's OSD draws one screen
+# per process (`jawaka-osd --screen NAME`, osd_screen.h) over Weston while it
+# runs, and into the framebuffer once the barrier stops Weston.
 #
 #   turning-off, restarting   jawakad is done; storage closes, then the kernel
 #   paused-app                jawakad couldn't prove a game or app stopped
@@ -632,8 +594,8 @@ incomplete_state() {
     return "$remaining"
 }
 
-# jawakad exited without `complete`. Wait until every recorded item is gone;
-# an operator can go on anyway (stock: a held power key after the pre-arm).
+# jawakad exited without `complete`. Wait until every recorded item is gone,
+# or until an operator creates the override file.
 power_pause() {
     show_screen paused-app
     power_log "jawakad did not complete its shutdown: $(tr '\n' ' ' <"$1/incomplete" 2>/dev/null)"
@@ -699,7 +661,7 @@ power_transition() {
     power_barrier "$action"
 }
 
-# ── Storage barrier (umrk-power-transition) ─────────────────────────────────
+# ── Storage barrier ─────────────────────────────────────────────────────────
 fail() {
     power_log "$*"
     exit 1

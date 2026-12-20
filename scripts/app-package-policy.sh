@@ -19,23 +19,23 @@ leaf_known_platform() {
 }
 
 # Repo names of the optional apps Pak Rat owns. These must never appear in a
-# bootstrap repo list or in STAGE_APPS: the release image must not carry them,
+# bootstrap repo list or in BUNDLED_APPS: the release zip must not carry them,
 # and bootstrap must not require them.
 #
 # An optional app needs an entry in BOTH this list and
-# leaf_pakrat_owned_package_names below -- they feed different audits. This one
-# drives the STAGE_APPS and bootstrap checks, which match repo names; that one
-# drives the release-ZIP and managed-app ownership audit, which matches package
-# names. Neither is derivable from the other by string manipulation
-# (PortMaster-mlp1 ships PortMaster.pak), so the policy smoke asserts the two
-# lists agree in both directions rather than trusting this comment.
+# leaf_pakrat_owned_package_names below because they feed different audits.
+# This list drives the BUNDLED_APPS and bootstrap checks (repo names), while
+# leaf_pakrat_owned_package_names drives the zip ownership audit (package
+# names). Neither is derivable from the other by string manipulation
+# (PortMaster-xylem ships PortMaster.pak), so the policy smoke checks that both
+# lists agree in both directions.
 leaf_pakrat_owned_repos() {
     printf '%s\n' \
         "Leaf-Itchio-Pak" \
         "DiscoBoy" \
         "VideoFromHell" \
         "Nimbus" \
-        "PortMaster-mlp1" \
+        "PortMaster-xylem" \
         "Leaf-Syncthing-Pak" \
         "Leaf-RAOfflineProxy-Pak"
 }
@@ -73,65 +73,65 @@ leaf_app_policy() {
     case "$app" in
         Leaf-Syncthing-Pak)
             package_target="package-platform"
-            package_platform="mlp1"
-            package_dir="$workspace_dir/Leaf-Syncthing-Pak/build/mlp1/package/Syncthing.pak"
+            package_platform="$target_platform"
+            package_dir="$workspace_dir/Leaf-Syncthing-Pak/build/$target_platform/package/Syncthing.pak"
             package_name="Syncthing.pak"
-            destination_platform="mlp1"
-            supported_devices="mlp1"
+            destination_platform="$target_platform"
+            supported_devices="mlp1 rgdsplus"
             distribution="pakrat"
             ;;
         Leaf-RAOfflineProxy-Pak)
             package_target="package-platform"
-            package_platform="mlp1"
-            package_dir="$workspace_dir/Leaf-RAOfflineProxy-Pak/build/mlp1/package/RAOfflineProxy.pak"
+            package_platform="$target_platform"
+            package_dir="$workspace_dir/Leaf-RAOfflineProxy-Pak/build/$target_platform/package/RAOfflineProxy.pak"
             package_name="RAOfflineProxy.pak"
-            destination_platform="mlp1"
-            supported_devices="mlp1"
+            destination_platform="$target_platform"
+            supported_devices="mlp1 rgdsplus"
             distribution="pakrat"
             ;;
         Leaf-Itchio-Pak)
             package_target="package-platform"
-            package_platform="mlp1"
-            package_dir="$workspace_dir/Leaf-Itchio-Pak/build/mlp1/package/Itch-io.pak"
+            package_platform="$target_platform"
+            package_dir="$workspace_dir/Leaf-Itchio-Pak/build/$target_platform/package/Itch-io.pak"
             package_name="Itch-io.pak"
-            destination_platform="mlp1"
-            supported_devices="mlp1"
+            destination_platform="$target_platform"
+            supported_devices="mlp1 rgdsplus"
             distribution="pakrat"
             ;;
         DiscoBoy)
             package_target="package-platform"
-            package_platform="mlp1"
-            package_dir="$workspace_dir/DiscoBoy/build/mlp1/package/DiscoBoy.pak"
+            package_platform="$target_platform"
+            package_dir="$workspace_dir/DiscoBoy/build/$target_platform/package/DiscoBoy.pak"
             package_name="DiscoBoy.pak"
-            destination_platform="mlp1"
-            supported_devices="mlp1"
+            destination_platform="$target_platform"
+            supported_devices="mlp1 rgdsplus"
             distribution="pakrat"
             ;;
         VideoFromHell)
             package_target="package-platform"
-            package_platform="mlp1"
-            package_dir="$workspace_dir/VideoFromHell/build/mlp1/package/VideoFromHell.pak"
+            package_platform="$target_platform"
+            package_dir="$workspace_dir/VideoFromHell/build/$target_platform/package/VideoFromHell.pak"
             package_name="VideoFromHell.pak"
-            destination_platform="mlp1"
-            supported_devices="mlp1"
+            destination_platform="$target_platform"
+            supported_devices="mlp1 rgdsplus"
             distribution="pakrat"
             ;;
         Nimbus)
             package_target="package-platform"
-            package_platform="mlp1"
-            package_dir="$workspace_dir/Nimbus/build/mlp1/package/Nimbus.pak"
+            package_platform="$target_platform"
+            package_dir="$workspace_dir/Nimbus/build/$target_platform/package/Nimbus.pak"
             package_name="Nimbus.pak"
-            destination_platform="mlp1"
-            supported_devices="mlp1"
+            destination_platform="$target_platform"
+            supported_devices="mlp1 rgdsplus"
             distribution="pakrat"
             ;;
-        PortMaster-mlp1)
+        PortMaster-xylem)
             package_target="package-platform"
-            package_platform="mlp1"
-            package_dir="$workspace_dir/PortMaster-mlp1/build/mlp1/package/PortMaster.pak"
+            package_platform="$target_platform"
+            package_dir="$workspace_dir/PortMaster-xylem/build/$target_platform/package/PortMaster.pak"
             package_name="PortMaster.pak"
-            destination_platform="mlp1"
-            supported_devices="mlp1"
+            destination_platform="$target_platform"
+            supported_devices="mlp1 rgdsplus"
             distribution="pakrat"
             ;;
         ScummVM-pak)
@@ -141,15 +141,6 @@ leaf_app_policy() {
             destination_platform="mlp1"
             supported_devices="mlp1"
             distribution="pakrat"
-            ;;
-        ssh-server)
-            package_target="package-platform"
-            package_platform="mlp1"
-            package_dir="$workspace_dir/ssh-server/build/mlp1/package/SSHServer.pak"
-            package_name="SSHServer.pak"
-            destination_platform="mlp1"
-            supported_devices="mlp1"
-            distribution="release"
             ;;
         Thing-File)
             package_target="package-platform"

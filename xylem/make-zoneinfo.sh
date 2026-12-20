@@ -9,11 +9,11 @@
 #
 # Writes xylem/zoneinfo/: one compiled zone file per zone in Jawaka's Time Zone
 # list (internal/settings/timezones.c, in JAWAKA_DIR), taken from the tzdata
-# package of the MLP1 toolchain image (Ubuntu's, compiled by its zic), and
-# SOURCE, which names the tzdata release, the package and the image. Only the
-# list's zones: the card is exFAT with 32 KiB clusters, and the whole tzdata
-# tree would take some 20 MiB there. Run it again after the list or the image
-# changes; stage-xylem.sh refuses a payload missing a zone of the list.
+# package of the toolchain image, and SOURCE, which names the tzdata release,
+# the package and the image. Only the list's zones are copied: the card is
+# exFAT with 32 KiB clusters, and the whole tzdata tree would take ~20 MiB.
+# Run it again after the list or the image changes; stage-xylem.sh refuses a
+# payload missing a zone of the list.
 #
 # TOOLCHAIN_IMAGE must be an image ID, as make-xylem-zip.sh's: a tag can name
 # another image tomorrow.
@@ -47,7 +47,7 @@ docker run --rm --network none --user "$(id -u):$(id -g)" -v "$out.new:/out" \
 		cp -L "$z" "/out/$z"
 	done
 	{
-		echo "# The zones of Leaf'"'"'s Time Zone list, from the MLP1 toolchain image (xylem/make-zoneinfo.sh)"
+		echo "# The zones of Leaf'"'"'s Time Zone list, from the toolchain image (xylem/make-zoneinfo.sh)"
 		sed -n "1s/^# version /tzdata /p" tzdata.zi
 		dpkg-query -W -f "package \${Package} \${Version}\n" tzdata
 	} > /out/SOURCE

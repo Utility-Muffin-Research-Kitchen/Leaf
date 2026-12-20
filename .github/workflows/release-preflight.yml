@@ -12,13 +12,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Check public release inputs
-        run: python3 scripts/check-public-release-path.py
-      - name: Check stock Bash syntax and release argument parsing
+      - name: Check tool versions
         run: |
           /bin/bash --version | head -1
           make --version | head -1
-          /bin/bash -n scripts/make-sd-release-zip.sh scripts/ensure-mlp1-cores.sh scripts/release-preflight-smoke.sh
-          /bin/bash scripts/release-preflight-smoke.sh
-      - name: Flycast standalone release gate policy
-        run: python3 scripts/validate-flycast-standalone-release-test.py
+      - name: Run policy, metadata, and syntax checks
+        run: make policy-tests
