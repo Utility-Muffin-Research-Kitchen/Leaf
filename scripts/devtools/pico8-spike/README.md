@@ -50,7 +50,8 @@ frontend after the successful reply, matching the frontend's normal exit on
 app launch. Keep `loong_pangu` and Weston running so Jawaka supervises the app
 and restores Leaf. Do not request another app while a game or app is running.
 
-For uipad, use `scripts/adb-uipad.sh install` and `start` before launching.
+For uipad, use `scripts/adb-uipad.sh install` and `start` from Leaf's
+`release/0.14` branch before launching; this spike ran on stock LoongOS.
 The synthetic pad is controller 1. PICO-8 ignores it for player 0 unless you
 set its documented `merge_joysticks 2` setting while PICO-8 is stopped. Back up
 the config first, and restore the setting after testing. This is a test setup,
