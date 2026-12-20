@@ -7,7 +7,6 @@ import copy
 import hashlib
 import io
 import json
-import os
 import sys
 import tempfile
 import unittest
@@ -625,41 +624,6 @@ class CanonicalCatalogTests(unittest.TestCase):
 
         manifest = load_json(GENERATED_DIR / "manifest.json")
         self.assertEqual("mlp1", manifest.get("platform"))
-
-    def test_switcher_copies_do_not_drift_while_present(self) -> None:
-        switcher_dir = (
-            Path(
-                os.environ.get(
-                    "LAUNCHER_SWITCHER_DIR",
-                    UMRK_ROOT / "miniloong-launcher-switcher",
-                )
-            )
-            / "device/mlp1"
-        )
-        if not switcher_dir.is_dir():
-            self.skipTest(f"switcher checkout absent: {switcher_dir}")
-
-        shared_files = (
-            ("defaults/cores.json", "cores.json"),
-            ("defaults/systems.json", "systems.json"),
-            ("defaults/arcade_names.txt", "arcade_names.txt"),
-            ("defaults/retroarch.cfg", "retroarch.cfg"),
-            ("manifest.json", "manifest.json"),
-        )
-        checked = 0
-        for switcher_rel, leaf_rel in shared_files:
-            switcher_path = switcher_dir / switcher_rel
-            if not switcher_path.is_file():
-                continue
-            checked += 1
-            with self.subTest(file=switcher_rel):
-                self.assertEqual(
-                    (GENERATED_DIR / leaf_rel).read_bytes(),
-                    switcher_path.read_bytes(),
-                    switcher_rel,
-                )
-        if checked == 0:
-            self.skipTest(f"no legacy switcher copies present under {switcher_dir}")
 
     def test_inventory_umrk_reads_leaf_defaults_without_switcher(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

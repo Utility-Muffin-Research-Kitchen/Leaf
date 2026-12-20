@@ -155,19 +155,15 @@ class PayloadTests(unittest.TestCase):
 
 
 class WiringTests(unittest.TestCase):
-    """The gate has to run before a device payload is replaced or a ZIP is cut."""
+    """The gate has to run before a xylem ZIP is cut."""
 
-    def test_stage_retroarch_gates_before_replacing_the_device_payload(self):
-        recipe = (LEAF_ROOT / "stage" / "mlp1.mk").read_text(encoding="utf-8")
-        wipe = recipe.index("rm -rf '$$remote_platform/bin'")
-        gate = recipe.rindex("validate-mlp1-core-payload.py")
-        self.assertLess(gate, wipe)
-
-    def test_release_zip_builder_gates_the_assembled_payload(self):
-        script = (LEAF_ROOT / "scripts" / "make-sd-release-zip.sh").read_text(
+    def test_xylem_zip_builder_gates_before_zipping(self):
+        script = (LEAF_ROOT / "xylem" / "make-xylem-zip.sh").read_text(
             encoding="utf-8"
         )
-        self.assertIn("validate-mlp1-core-payload.py", script)
+        gate = script.index("validate-mlp1-core-payload.py")
+        zip_cmd = script.index('say "zipping $pkg"')
+        self.assertLess(gate, zip_cmd)
 
 
 if __name__ == "__main__":

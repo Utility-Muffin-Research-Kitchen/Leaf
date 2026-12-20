@@ -1,19 +1,15 @@
 #!/bin/sh
-# Leaf's runtime path contract on xylem (umrk-workspace docs/runtime-paths.md),
-# staged by xylem/stage-xylem.sh as launcher/env.sh, where paks and hooks
-# source it:
+# Leaf's runtime path contract on xylem, staged by xylem/stage-xylem.sh as
+# launcher/env.sh, where paks and hooks source it:
 #
 #   $SDCARD_PATH/.system/leaf/platforms/$PLATFORM/launcher/env.sh
 #
-# The same variables as stock's (miniloong-launcher-switcher's
-# device/umrk-env.sh), with the values leaf-xylem-session gives jawakad, so a
-# pak launched by hand gets what one launched from the launcher inherits:
-# - every board has two card slots, the games partition at /mnt/sdcard and the
-#   second slot at /roms (where xylem mounts it), not stock's /media/sdcard1;
-# - the runtime directory is the session's for every board;
-# - the display is Weston's (Wayland), never the direct-DRM handoff, and says
-#   so (LEAF_DISPLAY_SERVER) to the standalone emulators' launch scripts;
-# - the window is the board's screen (launcher/board).
+# Sets the same variables leaf-xylem-session gives jawakad, so a pak launched
+# directly gets the same environment as one launched from the launcher:
+# - two card slots, with the games partition at /mnt/sdcard and slot 2 at /roms;
+# - the session runtime directory;
+# - Weston's Wayland display and LEAF_DISPLAY_SERVER=wayland;
+# - the board's screen dimensions from launcher/board.
 # Existing environment values win; this only fills missing variables.
 # stage-xylem.sh writes the board's id in place of @PLATFORM@.
 
@@ -106,7 +102,7 @@ umrk_env_default ROMS_PATH "$SDCARD_PATH/Roms"
 umrk_env_default IMAGES_PATH "$SDCARD_PATH/Images"
 umrk_env_default MUSIC_PATH "$SDCARD_PATH/Music"
 umrk_env_default VIDEO_PATH "$SDCARD_PATH/Videos"
-# Primary-owned gameplay captures, singular as on stock.
+# Primary-owned gameplay captures.
 umrk_env_default RECORDINGS_PATH "$SDCARD_PATH/Recordings"
 umrk_env_default APPS_PATH "$SDCARD_PATH/Apps"
 umrk_env_default BIOS_PATH "$SDCARD_PATH/BIOS"
@@ -144,8 +140,6 @@ else
 fi
 
 umrk_env_default UMRK_INTERNAL_DATA_PATH "$SDCARD_PATH/.umrk/$PLATFORM"
-umrk_env_default UMRK_MARKER_PATH "$UMRK_PLATFORM_PATH/enabled"
-umrk_env_default UMRK_ADB_MARKER_PATH "$UMRK_INTERNAL_DATA_PATH/adb-enabled"
 umrk_env_default UMRK_RETROARCH_USER_SHADERS_DIR "$UMRK_INTERNAL_DATA_PATH/retroarch/.config/retroarch/shaders"
 umrk_env_default UMRK_RETROARCH_BIN "$UMRK_PLATFORM_PATH/bin/retroarch"
 umrk_env_default UMRK_RETROARCH_CONFIG_DIR "$UMRK_INTERNAL_DATA_PATH/retroarch/.config/retroarch/config"
@@ -170,8 +164,6 @@ umrk_env_default XDG_RUNTIME_DIR "$_umrk_xdg"
 umrk_env_default WAYLAND_DISPLAY "wayland-1"
 umrk_env_default SDL_VIDEODRIVER "wayland"
 umrk_env_default JAWAKA_DIRECT_DRM "0"
-# The standalone emulators' launch scripts take SDL's Wayland driver, unrotated,
-# when they see it (umrk-workspace plans/xylem/standalone-emulators.md).
 umrk_env_default LEAF_DISPLAY_SERVER "wayland"
 # The board's screen; without the board file, the MLP1's.
 # Read in a subshell, so its other facts stay out of the caller's shell.

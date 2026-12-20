@@ -1,9 +1,10 @@
 #!/bin/sh
 # Runs the leaf-xylem-session handshake tests in containers. power-request is
 # built from Jawaka's power_request.h (static, in gcc:14); suite.sh then runs
-# in each of XYLEM_TEST_IMAGES. The default is busybox:1.36.1; a Green Genes
-# rootfs image adds xylem's own BusyBox 1.37 (see the README). The ports and
-# staging fixtures run in the gcc image, which also has Bash and Python.
+# in each of XYLEM_TEST_IMAGES. The default is busybox:1.36.1; an imported
+# xylem rootfs image adds xylem's own BusyBox 1.37 (see README.md). The ports,
+# staging, and zip-audit fixtures run in the gcc image, which also has Bash
+# and Python.
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 xylem="$(cd "$here/.." && pwd)"

@@ -1,69 +1,82 @@
 #!/usr/bin/env python3
-"""Reject Pak Rat-owned optional apps from a Leaf release payload."""
+"""Reject Pak Rat-owned optional apps from a Leaf xylem payload."""
 
 from __future__ import annotations
 
+import argparse
 import json
 import pathlib
 import sys
 
 
-def read_managed_apps(path: pathlib.Path) -> list[str]:
-    if not path.is_file():
-        raise SystemExit(f"error: missing managed app list: {path}")
-    return [
-        line.strip()
-        for line in path.read_text(encoding="utf-8").splitlines()
-        if line.strip() and not line.lstrip().startswith("#")
-    ]
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--platform",
+        default="mlp1",
+        help="target board platform id (default: mlp1)",
+    )
+    parser.add_argument(
+        "payload_root",
+        type=pathlib.Path,
+        help="assembled xylem payload root holding .system/leaf/platforms/<platform> and Apps/",
+    )
+    parser.add_argument(
+        "packages",
+        nargs="+",
+        metavar="PACKAGE.pak",
+        help="Pak Rat-owned package names to reject",
+    )
+    return parser.parse_args(argv)
 
 
-def main() -> None:
-    if len(sys.argv) < 3:
-        raise SystemExit(
-            "usage: audit-pakrat-owned-apps.py RELEASE_ROOT PACKAGE.pak [...]"
-        )
+def main(argv: list[str] | None = None) -> None:
+    args = parse_args(argv)
+    payload_root = args.payload_root
+    owned = {name.casefold(): name for name in args.packages}
 
-    release_root = pathlib.Path(sys.argv[1])
-    owned = {name.casefold(): name for name in sys.argv[2:]}
-    platform = release_root / "platforms" / "mlp1"
-    managed_file = release_root / "managed-apps.txt"
-    manifest_path = platform / "manifest.json"
-
-    managed_apps = read_managed_apps(managed_file)
+    manifest_path = (
+        payload_root
+        / ".system"
+        / "leaf"
+        / "platforms"
+        / args.platform
+        / "manifest.json"
+    )
     if not manifest_path.is_file():
         raise SystemExit(f"error: missing platform manifest: {manifest_path}")
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise SystemExit(f"error: cannot read platform manifest {manifest_path}: {exc}") from exc
+    if not isinstance(manifest, dict):
+        raise SystemExit(f"error: platform manifest must be a JSON object: {manifest_path}")
     manifest_apps = manifest.get("managed_apps", [])
     if not isinstance(manifest_apps, list):
         raise SystemExit("error: platform manifest managed_apps must be a list")
 
     violations: list[str] = []
-    for source, entries in (
-        ("managed-apps.txt", managed_apps),
-        ("platform manifest", manifest_apps),
-    ):
-        for entry in entries:
-            package = pathlib.PurePosixPath(str(entry)).name.casefold()
-            if package in owned:
-                violations.append(
-                    f"{source} claims Pak Rat-owned {owned[package]}: {entry}"
-                )
+    for entry in manifest_apps:
+        package = pathlib.PurePosixPath(str(entry)).name.casefold()
+        if package in owned:
+            violations.append(
+                f"platform manifest claims Pak Rat-owned {owned[package]}: {entry}"
+            )
 
-    apps_root = release_root / "Apps"
+    apps_root = payload_root / "Apps"
     if apps_root.is_dir():
-        for path in apps_root.rglob("*"):
+        for path in sorted(apps_root.rglob("*")):
             package = path.name.casefold()
             if package in owned:
                 violations.append(
-                    f"release stages Pak Rat-owned {owned[package]}: {path}"
+                    f"payload stages Pak Rat-owned {owned[package]}: {path}"
                 )
 
     if violations:
         raise SystemExit("error: " + "\nerror: ".join(violations))
 
     names = ", ".join(owned.values())
-    print(f"Pak Rat ownership gate: optional apps absent from release ({names})")
+    print(f"Pak Rat ownership gate: optional apps absent from payload ({names})")
 
 
 if __name__ == "__main__":
