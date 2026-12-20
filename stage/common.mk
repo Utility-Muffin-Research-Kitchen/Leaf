@@ -32,9 +32,14 @@ LAUNCHER_SWITCHER_DIR  ?= $(WORKSPACE_DIR)/miniloong-launcher-switcher
 # Cross-compile toolchain image (matches miniloong-launcher-switcher's default).
 TOOLCHAIN_IMAGE ?= ghcr.io/utility-muffin-research-kitchen/mlp1-toolchain:local
 
+# What xylem-stage and xylem-zip build with: the SDK made from xylem's own
+# Buildroot. The image above only serves the stock LoongOS lane. A
+# TOOLCHAIN_IMAGE given on the command line or in the environment wins.
+XYLEM_TOOLCHAIN_IMAGE ?= $(if $(filter command environment,$(origin TOOLCHAIN_IMAGE)),$(TOOLCHAIN_IMAGE),ghcr.io/utility-muffin-research-kitchen/xylem-toolchain:local)
+
 # Public sibling repos required for contributor build/stage workflows.
 REQUIRED_REPOS := Catastrophe Jawaka Thing-File ssh-server CentralScrutinizer Fugazi joes-calibrage PPSSPP-spruce steward-fu-nds N64-standalone Flycast-standalone Yabasanshiro-standalone Fun-Drastic-standalone Fun-Drastic-src \
-                  retroarch-builds Cores-spruce mlp1-toolchain miniloong-launcher-switcher \
+                  retroarch-builds Cores-spruce xylem-toolchain mlp1-toolchain miniloong-launcher-switcher \
                   miniloong-adb-keeper
 
 # Private maintainer-only repos. Bootstrap probes these and silently skips them

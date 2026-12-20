@@ -44,7 +44,8 @@
 # are: no user data roots, no Nintendo DS BIOS, no Python bytecode, no links.
 #
 # TOOLCHAIN_IMAGE must be an image ID (sha256:...), as stock's beta and
-# stable zips need: a tag can name another image tomorrow.
+# stable zips need: a tag can name another image tomorrow. It must also be an
+# xylem-toolchain image, which says so in UMRK_TARGET_OS.
 set -eu
 
 leaf=$(cd "$(dirname "$0")/.." && pwd)
@@ -99,6 +100,10 @@ case $TOOLCHAIN_IMAGE in
 sha256:????????????????????????????????????????????????????????????????) ;;
 *) die "TOOLCHAIN_IMAGE must be the toolchain's image ID (sha256:...), not '${TOOLCHAIN_IMAGE}'" ;;
 esac
+target_os=$(docker image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$TOOLCHAIN_IMAGE" 2> /dev/null) ||
+	die "no toolchain image $TOOLCHAIN_IMAGE in this Docker: pull xylem-toolchain and pass its image ID"
+echo "$target_os" | grep -qx 'UMRK_TARGET_OS=xylem' ||
+	die "$TOOLCHAIN_IMAGE isn't an xylem-toolchain image (no UMRK_TARGET_OS=xylem)"
 command -v zip > /dev/null || die "zip not found"
 
 out=$leaf/build/release/xylem

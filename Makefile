@@ -110,7 +110,7 @@ fun-drastic-stage-policy-smoke:
 	@bash scripts/fun-drastic-stage-policy-smoke.sh
 
 doctor:
-	@LEAF_WORKSPACE_DIR="$(WORKSPACE_DIR)" TOOLCHAIN_IMAGE="$(TOOLCHAIN_IMAGE)" scripts/doctor.sh
+	@LEAF_WORKSPACE_DIR="$(WORKSPACE_DIR)" TOOLCHAIN_IMAGE="$(XYLEM_TOOLCHAIN_IMAGE)" scripts/doctor.sh
 
 release-preflight:
 	@DEVICE="$(DEVICE)" LEAF_WORKSPACE_DIR="$(WORKSPACE_DIR)" \
@@ -194,7 +194,7 @@ XYLEM_HOST ?= $(shell sed -n 's/^LAB_HOST=//p' "xylem/boards/$(XYLEM_PLATFORM)" 
 # CATASTROPHE_DIR); xylem/stage-xylem.sh says what it stages.
 xylem-stage:
 	@JAWAKA_DIR="$(JAWAKA_DIR)" CATASTROPHE_DIR="$(CATASTROPHE_DIR)" \
-		LAUNCHER_SWITCHER_DIR="$(LAUNCHER_SWITCHER_DIR)" TOOLCHAIN_IMAGE="$(TOOLCHAIN_IMAGE)" \
+		LAUNCHER_SWITCHER_DIR="$(LAUNCHER_SWITCHER_DIR)" TOOLCHAIN_IMAGE="$(XYLEM_TOOLCHAIN_IMAGE)" \
 		LEAF_WORKSPACE_DIR="$(WORKSPACE_DIR)" PORTMASTER_XYLEM_DIR="$(PORTMASTER_XYLEM_DIR)" \
 		sh xylem/stage-xylem.sh \
 		--platform "$(XYLEM_PLATFORM)" $(XYLEM_STAGE_FLAGS) "$(XYLEM_HOST)"
@@ -204,11 +204,11 @@ xylem-stage:
 # (xylem/make-xylem-zip.sh; the apps' builds as stage-xylem.sh --bundled takes
 # them, under XYLEM_PAKS_WORKSPACE, and the emulators' packages as
 # --emulators does): build/release/xylem/Leaf-VERSION-xylem-BOARD.zip.
-# TOOLCHAIN_IMAGE must be an image ID (sha256:...).
+# TOOLCHAIN_IMAGE must be the image ID (sha256:...) of an xylem-toolchain image.
 XYLEM_ZIP_FLAGS ?= --games --bundled --cores all --emulators all
 xylem-zip:
 	@JAWAKA_DIR="$(JAWAKA_DIR)" CATASTROPHE_DIR="$(CATASTROPHE_DIR)" \
-		LAUNCHER_SWITCHER_DIR="$(LAUNCHER_SWITCHER_DIR)" TOOLCHAIN_IMAGE="$(TOOLCHAIN_IMAGE)" \
+		LAUNCHER_SWITCHER_DIR="$(LAUNCHER_SWITCHER_DIR)" TOOLCHAIN_IMAGE="$(XYLEM_TOOLCHAIN_IMAGE)" \
 		LEAF_WORKSPACE_DIR="$(WORKSPACE_DIR)" LEAF_RELEASE_VERSION="$(LEAF_RELEASE_VERSION)" \
 		PORTMASTER_XYLEM_DIR="$(PORTMASTER_XYLEM_DIR)" \
 		sh xylem/make-xylem-zip.sh --platform "$(XYLEM_PLATFORM)" $(XYLEM_ZIP_FLAGS)
