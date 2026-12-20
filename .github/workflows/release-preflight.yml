@@ -22,3 +22,5 @@ jobs:
           /bin/bash scripts/release-preflight-smoke.sh
       - name: Flycast standalone release gate policy
         run: python3 scripts/validate-flycast-standalone-release-test.py
+      - name: Xylem update manifest tests
+        run: python3 xylem/test/update-json-test.py
