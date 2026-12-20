@@ -22,7 +22,7 @@ LARGE_LIBRARY_FIXTURE_ENV = \
 	REMOTE_SDCARD_PATH="$(REMOTE_SDCARD_PATH)"
 
 .DEFAULT_GOAL := help
-.PHONY: help bootstrap doctor release-preflight status status-internal pakrat-local-feed-test leaf-release-policy-test shader-bundle-release-policy-test shader-coverage-policy-test shader-global-scope-policy-test input-roster-policy-test log-safety-policy-test test-retroarch-metadata-contract flycast-release-policy-smoke yabasanshiro-release-policy-smoke yabasanshiro-stage-policy-smoke fun-drastic-release-policy-smoke fun-drastic-stage-policy-smoke core-rebuild-gate-test package-quiesce-smoke xylem-session-test xylem-stage xylem-zip xylem-source-archives adb-enable-marker adb-disable-marker adb-tail-logs adb-large-library-create adb-large-library-clean adb-large-library-status adb-install-wrapper adb-uninstall-wrapper benchmark-ppsspp
+.PHONY: help bootstrap doctor release-preflight status status-internal pakrat-local-feed-test leaf-release-policy-test shader-bundle-release-policy-test shader-coverage-policy-test shader-global-scope-policy-test input-roster-policy-test log-safety-policy-test test-retroarch-metadata-contract flycast-release-policy-smoke yabasanshiro-release-policy-smoke yabasanshiro-stage-policy-smoke fun-drastic-release-policy-smoke fun-drastic-stage-policy-smoke core-rebuild-gate-test package-quiesce-smoke xylem-session-test xylem-stage xylem-zip xylem-update-json xylem-source-archives adb-enable-marker adb-disable-marker adb-tail-logs adb-large-library-create adb-large-library-clean adb-large-library-status adb-install-wrapper adb-uninstall-wrapper benchmark-ppsspp
 
 help:
 	@echo "Leaf workspace commands (DEVICE=$(DEVICE), WORKSPACE_DIR=$(WORKSPACE_DIR)):"
@@ -79,6 +79,8 @@ help:
 	@echo "  make xylem-zip TOOLCHAIN_IMAGE=sha256:... [LEAF_RELEASE_VERSION=...]"
 	@echo "                                            the same payload, with games, as a zip for a unit's LEAF drive"
 	@echo "    Add --portmaster to XYLEM_STAGE_FLAGS to lab-stage a prebuilt PortMaster.pak (xylem-zip refuses it)"
+	@echo "  make xylem-update-json LEAF_RELEASE_VERSION=X.Y.Z"
+	@echo "                                            write and check leaf-xylem-update.json and leaf-update.json for all boards"
 	@echo "  make xylem-source-archives [LEAF_RELEASE_VERSION=...]"
 	@echo "                                            collect the GPL corresponding-source archives for a xylem release"
 	@echo "  make adb-enable-marker                    enable Leaf launcher marker"
@@ -184,6 +186,7 @@ XYLEM_TEST_IMAGES ?= busybox:1.36.1
 
 xylem-session-test:
 	@python3 xylem/test/platform-defaults-test.py
+	@python3 xylem/test/update-json-test.py
 	@JAWAKA_DIR="$(JAWAKA_DIR)" XYLEM_TEST_IMAGES="$(XYLEM_TEST_IMAGES)" sh xylem/test/run.sh
 
 # The board: mlp1 or rgdsplus (xylem/boards), with Green Genes' unit of it
@@ -214,6 +217,10 @@ xylem-zip:
 		PORTMASTER_XYLEM_DIR="$(PORTMASTER_XYLEM_DIR)" \
 		DSPERATE_PAK_DIR="$(DSPERATE_PAK_DIR)" YABADABADOO_PAK_DIR="$(YABADABADOO_PAK_DIR)" \
 		sh xylem/make-xylem-zip.sh --platform "$(XYLEM_PLATFORM)" $(XYLEM_ZIP_FLAGS)
+
+xylem-update-json:
+	@test -n "$(LEAF_RELEASE_VERSION)" || { echo "usage: make xylem-update-json LEAF_RELEASE_VERSION=X.Y.Z" >&2; exit 1; }
+	@python3 -I xylem/update-json.py build/release/xylem "$(LEAF_RELEASE_VERSION)" --require mlp1 --require rgdsplus
 
 xylem-source-archives:
 	@JAWAKA_DIR="$(JAWAKA_DIR)" CATASTROPHE_DIR="$(CATASTROPHE_DIR)" \
