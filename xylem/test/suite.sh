@@ -169,7 +169,7 @@ EOF
         jawaka-second-screen; do
         : >"$JAWAKA_XYLEM_BUILD_DIR/bin/$b"
     done
-    printf '# JW_OS_XYLEM\n' >"$JAWAKA_DIR/Makefile"
+    : >"$JAWAKA_DIR/Makefile"
     for s in 1 2 3 4; do : >"$CATASTROPHE_DIR/res/assets/assets@${s}x.png"; done
     : >"$CATASTROPHE_DIR/res/font.ttf"
     : >"$catalog/retroarch.cfg"
