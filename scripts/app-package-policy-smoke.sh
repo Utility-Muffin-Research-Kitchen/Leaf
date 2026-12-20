@@ -53,6 +53,13 @@ for repo in Thing-File CentralScrutinizer Fugazi joes-calibrage; do
         exit 1
     }
 done
+# One package for every board, in Apps/shared
+leaf_app_policy retroarch-builds "$WORKSPACE_ROOT" rgdsplus
+[ "$package_platform" = "rgdsplus" ] && [ "$destination_platform" = "shared" ] &&
+    [ "$package_dir" = "$WORKSPACE_ROOT/retroarch-builds/build/package/RetroArch.pak" ] || {
+    echo "unexpected rgdsplus policy for retroarch-builds: $package_platform $destination_platform $package_dir" >&2
+    exit 1
+}
 if leaf_app_policy ssh-server "$WORKSPACE_ROOT" rgdsplus 2>/dev/null; then
     echo "ssh-server unexpectedly accepted rgdsplus" >&2
     exit 1
