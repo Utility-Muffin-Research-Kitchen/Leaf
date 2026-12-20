@@ -410,6 +410,362 @@ db.commit()' "$library"
     sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --platform rgdsplus >"$fx/bad-overlay.log" 2>&1
     check "rejects an unsafe overlay without --games" [ "$?" -ne 0 ]
     check "the assembled runner passes through the log-safety validator" has "$fx/bad-overlay.log" LOGSAFE002
+    cp "$xylem/overlay/emulators/ports/launch.sh" "$leaf/xylem/overlay/emulators/ports/launch.sh"
+
+    current="zip-audits"
+    for s in audit-pakrat-owned-apps.py audit-build-flags.py \
+        validate-shader-coverage.py validate-mlp1-core-payload.py \
+        validate-shader-global-scope.py validate-mlp1-retroarch-build.py; do
+        cp "$leaf_src/scripts/$s" "$leaf/scripts/"
+    done
+    cp "$leaf_src/config/mlp1-retroarch-patch-set.txt" \
+        "$leaf_src/config/mlp1-shader-coverage-exclusions.json" "$leaf/config/"
+    cat >"$fx/bin/docker" <<'EOF'
+#!/bin/sh
+if [ "${1:-}" = image ] && [ "${2:-}" = inspect ]; then
+    echo "UMRK_TARGET_OS=xylem"
+    exit 0
+fi
+exit 1
+EOF
+    chmod 755 "$fx/bin/docker"
+    if ! command -v zip >/dev/null 2>&1; then
+        cat >"$fx/bin/zip" <<'EOF'
+#!/usr/bin/env python3
+import fnmatch, os, sys, zipfile
+
+args = sys.argv[1:]
+excludes = []
+positional = []
+i = 0
+while i < len(args):
+    a = args[i]
+    if a in ("-q", "-X", "-r"):
+        i += 1
+    elif a == "-x":
+        excludes.append(args[i + 1])
+        i += 2
+    else:
+        positional.append(a)
+        i += 1
+
+archive, targets = positional[0], positional[1:]
+mode = "a" if os.path.exists(archive) else "w"
+
+def is_excluded(rel):
+    base = os.path.basename(rel)
+    return any(fnmatch.fnmatch(rel, pat) or fnmatch.fnmatch(base, pat) for pat in excludes)
+
+with zipfile.ZipFile(archive, mode, compression=zipfile.ZIP_DEFLATED) as zf:
+    existing = set(zf.namelist())
+    for target in targets:
+        if os.path.isfile(target):
+            rel = os.path.relpath(target, ".").replace(os.sep, "/")
+            if rel not in existing and not is_excluded(rel):
+                zf.write(target, rel)
+                existing.add(rel)
+        elif os.path.isdir(target):
+            for dirpath, dirnames, filenames in os.walk(target):
+                dirnames.sort()
+                filenames.sort()
+                for name in filenames:
+                    full = os.path.join(dirpath, name)
+                    rel = os.path.relpath(full, ".").replace(os.sep, "/")
+                    if rel not in existing and not is_excluded(rel):
+                        zf.write(full, rel)
+                        existing.add(rel)
+EOF
+        chmod 755 "$fx/bin/zip"
+    fi
+
+    z_ra="$fx/retroarch-builds"
+    z_cores="$fx/cores-spruce"
+    z_ppsspp="$fx/ppsspp"
+    z_n64="$fx/mupen64plus"
+    z_img="sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    mkdir -p "$z_ra/output/mlp1/bin" "$z_ra/output/mlp1/lib/retroarch" \
+        "$z_ra/output/mlp1/shaders" "$z_ra/output/mlp1/assets/ozone" \
+        "$z_ra/scripts" "$z_cores/output/mlp1/cores" "$z_cores/output/mlp1/info" \
+        "$z_cores/scripts" "$z_ppsspp" "$z_n64" "$JAWAKA_DIR/cmd/jawaka-menu"
+    printf 'ELF jawaka-menu enabled\n' >"$JAWAKA_XYLEM_BUILD_DIR/bin/jawaka-menu"
+    printf '#define JW_FUGAZI_RESOLVER_ASSEMBLED true\n' >"$JAWAKA_DIR/cmd/jawaka-menu/main.c"
+    cat >"$catalog/systems.json" <<'EOF'
+{
+  "version": 2,
+  "platform": "mlp1",
+  "systems": [
+    {"id": "DC", "default_core": "flycastrophe", "alternate_cores": []},
+    {"id": "PSP", "default_core": "ppsspp", "alternate_cores": []},
+    {"id": "N64", "default_core": "mupen64plus_standalone", "alternate_cores": []},
+    {"id": "PORTS", "default_core": "ports", "alternate_cores": []}
+  ]
+}
+EOF
+    cat >"$catalog/cores.json" <<'EOF'
+{
+  "version": 2,
+  "platform": "mlp1",
+  "cores": [
+    {
+      "id": "flycastrophe",
+      "type": "retroarch",
+      "file_name": "flycastrophe_libretro.so",
+      "info_name": "flycastrophe_libretro.info",
+      "config_folder": "Flycastrophe",
+      "supports_menu": true,
+      "platforms": ["mlp1"],
+      "status": "packaged"
+    },
+    {
+      "id": "ppsspp",
+      "type": "path",
+      "path": "emulators/ppsspp/launch.sh",
+      "supports_menu": false,
+      "platforms": ["mlp1"],
+      "status": "packaged"
+    },
+    {
+      "id": "mupen64plus_standalone",
+      "type": "path",
+      "path": "emulators/mupen64plus/launch.sh",
+      "supports_menu": true,
+      "platforms": ["mlp1"],
+      "status": "packaged"
+    },
+    {
+      "id": "ports",
+      "type": "path",
+      "path": "emulators/ports/launch.sh",
+      "supports_menu": false,
+      "platforms": ["mlp1"],
+      "status": "packaged"
+    }
+  ]
+}
+EOF
+    printf 'ELF retroarch\n' >"$z_ra/output/mlp1/bin/retroarch"
+    printf 'ELF sdl2\n' >"$z_ra/output/mlp1/lib/retroarch/libSDL2-2.0.so.0"
+    printf '#!/bin/sh\nexit 0\n' >"$z_ra/build-mlp1.sh"
+    printf 'icon\n' >"$z_ra/output/mlp1/assets/ozone/icon.png"
+    cat >"$z_ra/scripts/mlp1_shader_bundle.py" <<'EOF'
+#!/usr/bin/env python3
+import sys
+sys.exit(0)
+EOF
+    cp "$z_ra/scripts/mlp1_shader_bundle.py" "$z_ra/scripts/mlp1_asset_bundle.py"
+    chmod 755 "$z_ra/scripts/mlp1_shader_bundle.py" "$z_ra/scripts/mlp1_asset_bundle.py"
+    write_ra_manifest() {
+        python3 - "$leaf/config/mlp1-retroarch-patch-set.txt" "$z_ra" <<'EOF'
+import hashlib, json, sys
+from pathlib import Path
+
+patch_file, ra_root = Path(sys.argv[1]), Path(sys.argv[2])
+patch_set = next(
+    line.strip() for line in patch_file.read_text(encoding="utf-8").splitlines()
+    if line.strip() and not line.lstrip().startswith("#")
+)
+names = [p.strip() for p in patch_set.split(",") if p.strip()]
+patches_dir = ra_root / "patches"
+patches_dir.mkdir(parents=True, exist_ok=True)
+applied = []
+patches_sha = {}
+for name in names:
+    rel = f"mlp1/{name}.patch"
+    p = patches_dir / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(f"--- a/{name}\n+++ b/{name}\n", encoding="utf-8")
+    applied.append(rel)
+    patches_sha[rel] = hashlib.sha256(p.read_bytes()).hexdigest()
+sdl_rel = "mlp1/sdl2.patch"
+sdl_patch = patches_dir / sdl_rel
+sdl_patch.write_text("--- a/sdl2\n+++ b/sdl2\n", encoding="utf-8")
+sha = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
+doc = {
+    "platform": "mlp1",
+    "target_soc": "rk3566",
+    "target_cpu": "cortex-a55",
+    "build_profile": "release",
+    "cflags": "-mcpu=cortex-a55 -mtune=cortex-a55",
+    "retroarch_version": "v1.22.2",
+    "retroarch_upstream_url": "https://example.invalid/RetroArch.git",
+    "source_defaults": {
+        "retroarch_version": "v1.22.2",
+        "retroarch_upstream_url": "https://example.invalid/RetroArch.git",
+    },
+    "configure_flags": ["--enable-ssl"],
+    "patch_controls": {"MLP1_PATCH_SET": patch_set},
+    "patches_applied": applied,
+    "patches_sha256": patches_sha,
+    "build_inputs_sha256": {"build-mlp1.sh": sha(ra_root / "build-mlp1.sh")},
+    "output_binary_sha256": sha(ra_root / "output/mlp1/bin/retroarch"),
+    "runpath": "$ORIGIN/../lib/retroarch",
+    "sdl2": {
+        "patches_sha256": {sdl_rel: sha(sdl_patch)},
+        "output_library_sha256": sha(ra_root / "output/mlp1/lib/retroarch/libSDL2-2.0.so.0"),
+    },
+}
+(ra_root / "output/mlp1/build-manifest.json").write_text(json.dumps(doc), encoding="utf-8")
+EOF
+    }
+    write_ra_manifest
+    write_shader_manifest() {
+        cat >"$z_ra/output/mlp1/shaders/manifest.json" <<'EOF'
+{
+  "presets": [
+    {"path": "leaf-recommended/one.glslp", "qualification": "recommended", "intended_systems": ["DC"]},
+    {"path": "leaf-recommended/two.glslp", "qualification": "recommended", "intended_systems": ["DC"]}
+  ]
+}
+EOF
+    }
+    write_shader_manifest
+    printf 'ELF flycastrophe\n' >"$z_cores/output/mlp1/cores/flycastrophe_libretro.so"
+    printf 'display_name = "Flycastrophe"\n' >"$z_cores/output/mlp1/info/flycastrophe_libretro.info"
+    write_cores_report() {
+        python3 - "$z_cores/output/mlp1/cores/flycastrophe_libretro.so" \
+            "$z_cores/output/mlp1/build-report.json" "${1:-complete}" <<'EOF'
+import hashlib, json, sys
+from pathlib import Path
+
+core_path, report_path, lib_status = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+doc = {
+    "version": 2,
+    "platform": "mlp1",
+    "status": "passed",
+    "library_name_status": lib_status,
+    "cores": [
+        {
+            "core": "flycastrophe",
+            "core_file": "flycastrophe_libretro.so",
+            "sha256": hashlib.sha256(core_path.read_bytes()).hexdigest(),
+            "status": "built",
+            "library_name": "Flycastrophe",
+            "library_name_source": "container",
+        }
+    ],
+}
+report_path.write_text(json.dumps(doc), encoding="utf-8")
+EOF
+    }
+    write_cores_report complete
+    cat >"$z_cores/scripts/mlp1-core-report.py" <<'EOF'
+#!/usr/bin/env python3
+import json, sys
+from pathlib import Path
+
+report = Path(sys.argv[sys.argv.index("--report") + 1])
+doc = json.loads(report.read_text(encoding="utf-8"))
+for row in doc["cores"]:
+    print(f"{row['core']}\t{row['core_file']}\t{row['sha256']}")
+EOF
+    chmod 755 "$z_cores/scripts/mlp1-core-report.py"
+    printf '#!/bin/sh\nexit 0\n' >"$z_ppsspp/launch.sh"
+    chmod 755 "$z_ppsspp/launch.sh"
+    printf '{"platform":"mlp1","target_soc":"rk3566","target_cpu":"cortex-a55","build_profile":"release","cflags":"-mcpu=cortex-a55 -mtune=cortex-a55"}\n' >"$z_ppsspp/manifest.json"
+    printf '#!/bin/sh\nexit 0\n' >"$z_n64/launch.sh"
+    chmod 755 "$z_n64/launch.sh"
+    printf '{"platform":"mlp1","target_soc":"rk3566","target_cpu":"cortex-a55","build_profile":"release","cflags":"-mcpu=cortex-a55 -mtune=cortex-a55"}\n' >"$z_n64/manifest.json"
+
+    write_board_manifests() {
+        board="$1"
+        soc="rk3566"
+        [ "$board" != rgdsplus ] || soc="rk3568"
+        printf '{"platform":"%s","target_soc":"%s","target_cpu":"cortex-a55","build_profile":"release","cflags":"-mcpu=cortex-a55 -mtune=cortex-a55"}\n' \
+            "$board" "$soc" >"$JAWAKA_XYLEM_BUILD_DIR/build-manifest.json"
+        for spec in \
+            "CentralScrutinizer:CentralScrutinizer.pak" \
+            "Thing-File:Thing-File.pak" \
+            "Fugazi:Fugazi.pak" \
+            "joes-calibrage:Joe's Calibrage.pak"; do
+            repo=${spec%%:*}
+            pak_name=${spec#*:}
+            bdir="$XYLEM_PAKS_WORKSPACE/$repo/build/$board/package/$pak_name"
+            printf '{"name":"%s","platform":"%s","pak_version":"0.2.0"}\n' "$repo" "$board" >"$bdir/pak.json"
+            printf '{"platform":"%s","target_soc":"%s","target_cpu":"cortex-a55","build_profile":"release","cflags":"-mcpu=cortex-a55 -mtune=cortex-a55"}\n' \
+                "$board" "$soc" >"$bdir/build-manifest.json"
+        done
+    }
+
+    run_zip_audit() {
+        PATH="$fx/bin:$PATH" \
+        TOOLCHAIN_IMAGE="$z_img" \
+        LEAF_RELEASE_VERSION=1.0.0 \
+        RETROARCH_BUILDS_DIR="$z_ra" \
+        CORES_SPRUCE_DIR="$z_cores" \
+        PPSSPP_PACKAGE="$z_ppsspp" \
+        MLP1_MUPEN64PLUS_PACKAGE="$z_n64" \
+            sh "$leaf/xylem/make-xylem-zip.sh" "$@"
+    }
+
+    for p in mlp1 rgdsplus; do
+        write_board_manifests "$p"
+        run_zip_audit --platform "$p" --no-build --games --bundled --cores all --emulators mupen64plus >"$fx/zip-good-$p.log" 2>&1
+        check "good zip payload passes all audits ($p)" [ "$?" -eq 0 ]
+        check "wrote zip for good payload ($p)" [ -f "$leaf/build/release/xylem/Leaf-1.0.0-xylem-$p.zip" ]
+    done
+
+    # Refusal 1: Pak Rat-owned app staged in Apps/.
+    write_board_manifests mlp1
+    mkdir -p "$fx/pakrat/DiscoBoy.pak"
+    printf '{"name":"DiscoBoy"}\n' >"$fx/pakrat/DiscoBoy.pak/pak.json"
+    rm -f "$leaf/build/release/xylem/Leaf-1.0.0-xylem-mlp1.zip"
+    run_zip_audit --platform mlp1 --no-build --pak "$fx/pakrat/DiscoBoy.pak" >"$fx/zip-pakrat.log" 2>&1
+    check "zip refuses Pak Rat-owned app in Apps/" [ "$?" -ne 0 ]
+    check "names the Pak Rat-owned pak" has "$fx/zip-pakrat.log" 'DiscoBoy.pak'
+    check "does not write zip when Pak Rat audit refuses" [ ! -e "$leaf/build/release/xylem/Leaf-1.0.0-xylem-mlp1.zip" ]
+
+    # Refusal 2: packaged path core missing its file when requested.
+    rm -f "$z_ppsspp/launch.sh" "$leaf/build/release/xylem/Leaf-1.0.0-xylem-mlp1.zip"
+    run_zip_audit --platform mlp1 --no-build --games --cores flycastrophe >"$fx/zip-path-core.log" 2>&1
+    check "zip refuses missing packaged path core" [ "$?" -ne 0 ]
+    check "names the missing path core" has "$fx/zip-path-core.log" 'ppsspp'
+    printf '#!/bin/sh\nexit 0\n' >"$z_ppsspp/launch.sh"
+    chmod 755 "$z_ppsspp/launch.sh"
+
+    # Refusal 3: shader coverage failure with --cores all.
+    printf '{"presets":[{"path":"leaf-recommended/one.glslp","qualification":"recommended","intended_systems":["DC"]}]}\n' \
+        >"$z_ra/output/mlp1/shaders/manifest.json"
+    run_zip_audit --platform mlp1 --no-build --games --cores all >"$fx/zip-shader-cov.log" 2>&1
+    check "zip refuses uncovered system with --cores all" [ "$?" -ne 0 ]
+    check "names the uncovered system" has "$fx/zip-shader-cov.log" 'DC (1)'
+    write_shader_manifest
+
+    # Refusal 4: core payload verification failure with --cores all.
+    write_cores_report pending
+    run_zip_audit --platform mlp1 --no-build --games --cores all >"$fx/zip-core-payload.log" 2>&1
+    check "zip refuses unverified core payload with --cores all" [ "$?" -ne 0 ]
+    check "names the core payload failure" has "$fx/zip-core-payload.log" 'not verified'
+    write_cores_report complete
+
+    # Refusal 5: global shader scope refusal with --bundled.
+    write_board_manifests rgdsplus
+    printf '{"name":"Fugazi","platform":"rgdsplus","pak_version":"0.1.0"}\n' \
+        >"$XYLEM_PAKS_WORKSPACE/Fugazi/build/rgdsplus/package/Fugazi.pak/pak.json"
+    run_zip_audit --platform rgdsplus --no-build --bundled >"$fx/zip-global-scope.log" 2>&1
+    check "zip refuses older Fugazi with enabled global shader scope" [ "$?" -ne 0 ]
+    check "names the Fugazi floor" has "$fx/zip-global-scope.log" '0.2.0'
+    write_board_manifests rgdsplus
+
+    # Refusal 6: build flags error refuses; warning prints and passes.
+    printf '{"platform":"rgdsplus","target_soc":"rk3568","target_cpu":"cortex-a53","build_profile":"release","cflags":"-mcpu=cortex-a55 -mtune=cortex-a55"}\n' \
+        >"$JAWAKA_XYLEM_BUILD_DIR/build-manifest.json"
+    run_zip_audit --platform rgdsplus --no-build --bundled >"$fx/zip-flags-err.log" 2>&1
+    check "zip refuses build-flag errors" [ "$?" -ne 0 ]
+    check "names the failing build-flag field" has "$fx/zip-flags-err.log" 'target_cpu'
+    printf '{"platform":"rgdsplus","target_soc":"rk3568","target_cpu":"cortex-a55","cflags":"-mcpu=cortex-a55 -mtune=cortex-a55"}\n' \
+        >"$JAWAKA_XYLEM_BUILD_DIR/build-manifest.json"
+    run_zip_audit --platform rgdsplus --no-build --bundled >"$fx/zip-flags-warn.log" 2>&1
+    check "zip allows build-flag warnings" [ "$?" -eq 0 ]
+    check "prints build-flag warnings" has "$fx/zip-flags-warn.log" 'warning:.*missing build_profile'
+    write_board_manifests mlp1
+
+    # RetroArch linked against libavcodec is refused by stage-xylem.sh.
+    printf 'ELF retroarch libavcodec.so.60\n' >"$z_ra/output/mlp1/bin/retroarch"
+    write_ra_manifest
+    RETROARCH_BUILDS_DIR="$z_ra" CORES_SPRUCE_DIR="$z_cores" PPSSPP_PACKAGE="$z_ppsspp" \
+        sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --games --cores flycastrophe >"$fx/ra-ffmpeg.log" 2>&1
+    check "stage-xylem refuses RetroArch linked against libavcodec" [ "$?" -ne 0 ]
+    check "names libavcodec in refusal" has "$fx/ra-ffmpeg.log" 'libavcodec'
 
     current="source-archives"
     sfx="$BASE/source-archives"
@@ -531,7 +887,7 @@ FAKE="${FAKE:?}"
 export POWER_REQUEST="${POWER_REQUEST:?}"
 busybox 2>&1 | head -n 1
 
-# A fixture: the lab layout, a fake mount table (root and a vfat /boot are
+# A fixture: the card layout, a fake mount table (root and a vfat /boot are
 # persistent), a fake uptime, and stubs that log to $fx/events. The barrier
 # runs under env -i, so the stubs carry the fixture path themselves.
 #   setup NAME [PLATFORM]
@@ -649,13 +1005,13 @@ check "the request directory is mode 0700" same "$(stat -c %a "$dir")" 700
 check "jawakad published poweroff" same "$(cat "$dir/request")" poweroff
 check "jawakad published complete" [ -f "$dir/complete" ]
 check "the request is kept" [ -f "$dir/reason" ]
-check "SDCARD_PATH is the lab root" has "$fx/env.1" "^SDCARD_PATH=$fx/root\$"
+check "SDCARD_PATH is the card root" has "$fx/env.1" "^SDCARD_PATH=$fx/root\$"
 check "both MLP1 slots" has "$fx/env.1" "^SDCARD_PATHS=$fx/root:/roms\$"
 check "PATH-2 version" has "$fx/env.1" "^UMRK_ENV_VERSION=2\$"
 check "the launcher path" has "$fx/env.1" "^UMRK_LAUNCHER_PATH=$l\$"
-check "control state under the lab root" has "$fx/env.1" "^UMRK_INTERNAL_DATA_PATH=$fx/root/.umrk/mlp1\$"
+check "control state under the card root" has "$fx/env.1" "^UMRK_INTERNAL_DATA_PATH=$fx/root/.umrk/mlp1\$"
 check "jawakad gets the request directory" has "$fx/env.1" "^UMRK_POWER_REQUEST_DIR=$dir\$"
-check "Green Genes' Weston socket" has "$fx/env.1" '^WAYLAND_DISPLAY=wayland-1$'
+check "Weston socket" has "$fx/env.1" '^WAYLAND_DISPLAY=wayland-1$'
 check "no direct-DRM handoff" has "$fx/env.1" '^JAWAKA_DIRECT_DRM=0$'
 check "standalone emulators draw as Wayland clients" has "$fx/env.1" '^LEAF_DISPLAY_SERVER=wayland$'
 check "the session's clean-exit sentinel" has "$fx/env.1" "^UMRK_CLEAN_EXIT_SENTINEL=$STATE/clean-exit\$"
@@ -806,7 +1162,7 @@ check "without jawaka-osd the power log says so" \
 check "and the power-off goes on" same "$(power_events)" "$(closed poweroff)"
 
 setup leftover-screen
-printf 'clean\nexit-to-stock\n' >"$fx/plan"
+printf 'clean\nstop\n' >"$fx/plan"
 mkdir -p "$STATE"
 FIXTURE="$fx" "$l/bin/jawaka-osd" --screen turning-off &
 opid=$!
@@ -839,23 +1195,22 @@ check "no power action" same "$(power_events)" ""
 check "the generation's directory is gone" [ ! -e "$(start_dir 1)" ]
 check "the session says it stopped" has "$LOGF" 'session stopped'
 
-# ── No barrier tools: no capability; exit to stock ends the session ─────────
+# ── No barrier tools: no capability; stop ends the session ──────────────────
 setup no-capability
-printf 'unavailable\nexit-to-stock\n' >"$fx/plan"
+printf 'unavailable\nstop\n' >"$fx/plan"
 POWER_PATH_OVERRIDE="$fx/no-tools"
 session start
 rc=$?
 check "the session ends cleanly" [ "$rc" -eq 0 ]
 check "Jawaka sees no capability" has "$fx/events" 'capability refused'
 check "the session log says why" has "$LOGF" 'power requests are refused'
-check "exit to stock stops the session" has "$LOGF" 'xylem has no stock UI, so the session stops'
 
 # ── The card root from the session's own path ──────────────────────────────
 # Staged at its fixed path, as the OS's boot hook starts it: no
 # LEAF_XYLEM_ROOT, and the root and platform come from where it sits.
 setup own-path
 echo clean >"$fx/plan"
-echo exit-to-stock >>"$fx/plan"
+echo stop >>"$fx/plan"
 cp "$SESSION" "$l/leaf-xylem-session"
 env FIXTURE="$fx" TMPDIR="$fx/tmp" LEAF_XYLEM_RUN_DIR="$fx/run" \
     LEAF_XYLEM_KMSG="$fx/kmsg" LEAF_XYLEM_UPTIME="$fx/uptime" \
@@ -875,7 +1230,7 @@ check "both ways" has "$fx/env.1" '^CAT_WINDOW_HEIGHT=720$'
 # The same from each board's own path, with its board file beside it
 for p in mlp1 rgdsplus; do
     setup "own-path-$p" "$p"
-    echo exit-to-stock >"$fx/plan"
+    echo stop >"$fx/plan"
     cp "$SESSION" "$l/leaf-xylem-session"
     cp "${SESSION%/*}/boards/$p" "$l/board"
     env FIXTURE="$fx" TMPDIR="$fx/tmp" LEAF_XYLEM_RUN_DIR="$fx/run" \
@@ -901,7 +1256,7 @@ for p in mlp1 rgdsplus; do
         same "$(sed -n "s/^\(.*=.*platforms\/\)/\1/p" "$fx/env.1" | grep -vc "platforms/$p")" 0
 done
 setup board-override rgdsplus
-echo exit-to-stock >"$fx/plan"
+echo stop >"$fx/plan"
 cp "$SESSION" "$l/leaf-xylem-session"
 cp "${SESSION%/*}/boards/rgdsplus" "$l/board"
 env FIXTURE="$fx" TMPDIR="$fx/tmp" LEAF_XYLEM_RUN_DIR="$fx/run" \
@@ -914,7 +1269,7 @@ check "an explicit size wins over the board's" has "$fx/env.1" '^CAT_WINDOW_WIDT
 check "and the rest is the board's" has "$fx/env.1" '^CAT_WINDOW_HEIGHT=768$'
 
 setup own-path-ready
-echo exit-to-stock >"$fx/plan"
+echo stop >"$fx/plan"
 cp "$SESSION" "$l/leaf-xylem-session"
 env FIXTURE="$fx" TMPDIR="$fx/tmp" LEAF_XYLEM_RUN_DIR="$fx/run" \
     LEAF_XYLEM_KMSG="$fx/kmsg" LEAF_XYLEM_UPTIME="$fx/uptime" \
@@ -928,7 +1283,7 @@ check "the OS's ready file is passed on to jawakad" has "$fx/env.1" "^LEAF_XYLEM
 # ── XDG_RUNTIME_DIR from OS vs fallback selection ───────────────────────────
 setup xdg-runtime
 sed "s/@PLATFORM@/mlp1/" "${SESSION%/*}/env.sh" >"$l/env.sh"
-echo exit-to-stock >"$fx/plan"
+echo stop >"$fx/plan"
 (unset XDG_RUNTIME_DIR; LEAF_XYLEM_BOARD_FILE="$fx/no-board" session start)
 check "XDG_RUNTIME_DIR falls back to /run/gg/xdg when board file and /run/xylem/xdg are absent" \
     has "$fx/env.1" '^XDG_RUNTIME_DIR=/run/gg/xdg$'
@@ -936,14 +1291,14 @@ check "env.sh agrees: falls back to /run/gg/xdg when board file and /run/xylem/x
     "$(env -i PATH="$PATH" SDCARD_PATH="$fx/root" PLATFORM=mlp1 LEAF_XYLEM_BOARD_FILE="$fx/no-board" \
         /bin/sh -c '. "$1" && echo "$XDG_RUNTIME_DIR"' sh "$l/env.sh")" /run/gg/xdg
 printf 'XYLEM_BOARD=mlp1\n' >"$fx/xylem-board"
-echo exit-to-stock >"$fx/plan"
+echo stop >"$fx/plan"
 (unset XDG_RUNTIME_DIR; LEAF_XYLEM_BOARD_FILE="$fx/xylem-board" session start)
 check "XDG_RUNTIME_DIR selects /run/xylem/xdg when /etc/xylem/board exists before /run/xylem/xdg" \
     has "$fx/env.2" '^XDG_RUNTIME_DIR=/run/xylem/xdg$'
 check "env.sh agrees: selects /run/xylem/xdg when /etc/xylem/board exists before /run/xylem/xdg" same \
     "$(env -i PATH="$PATH" SDCARD_PATH="$fx/root" PLATFORM=mlp1 LEAF_XYLEM_BOARD_FILE="$fx/xylem-board" \
         /bin/sh -c '. "$1" && echo "$XDG_RUNTIME_DIR"' sh "$l/env.sh")" /run/xylem/xdg
-echo exit-to-stock >"$fx/plan"
+echo stop >"$fx/plan"
 XDG_RUNTIME_DIR=/run/os/xdg LEAF_XYLEM_BOARD_FILE="$fx/xylem-board" session start
 check "XDG_RUNTIME_DIR passed from OS wins when board file exists and /run/xylem/xdg is absent" \
     has "$fx/env.3" '^XDG_RUNTIME_DIR=/run/os/xdg$'
@@ -952,14 +1307,14 @@ if [ ! -d /run/xylem/xdg ]; then
     mkdir -p /run/xylem/xdg
     created_xylem_xdg=1
 fi
-echo exit-to-stock >"$fx/plan"
+echo stop >"$fx/plan"
 (unset XDG_RUNTIME_DIR; LEAF_XYLEM_BOARD_FILE="$fx/no-board" session start)
 check "XDG_RUNTIME_DIR defaults to /run/xylem/xdg when it exists" \
     has "$fx/env.4" '^XDG_RUNTIME_DIR=/run/xylem/xdg$'
 check "env.sh agrees: defaults to /run/xylem/xdg when it exists" same \
     "$(env -i PATH="$PATH" SDCARD_PATH="$fx/root" PLATFORM=mlp1 LEAF_XYLEM_BOARD_FILE="$fx/no-board" \
         /bin/sh -c '. "$1" && echo "$XDG_RUNTIME_DIR"' sh "$l/env.sh")" /run/xylem/xdg
-echo exit-to-stock >"$fx/plan"
+echo stop >"$fx/plan"
 XDG_RUNTIME_DIR=/run/os/xdg LEAF_XYLEM_BOARD_FILE="$fx/no-board" session start
 check "XDG_RUNTIME_DIR passed from OS wins even when /run/xylem/xdg exists" \
     has "$fx/env.5" '^XDG_RUNTIME_DIR=/run/os/xdg$'
@@ -972,15 +1327,15 @@ setup zoneinfo
 mkdir -p "$l/zoneinfo/Europe" "$fx/os-zoneinfo"
 : >"$l/zoneinfo/Europe/Paris"
 export LEAF_XYLEM_OS_ZONEINFO="$fx/no-os-zoneinfo"
-echo exit-to-stock >"$fx/plan"
+echo stop >"$fx/plan"
 session start
 check "no tzdata in the OS: TZDIR is Leaf's zone files" has "$fx/env.1" "^TZDIR=$l/zoneinfo\$"
 export LEAF_XYLEM_OS_ZONEINFO="$fx/os-zoneinfo"
-echo exit-to-stock >"$fx/plan"
+echo stop >"$fx/plan"
 session start
 check "the OS's tzdata wins" lacks "$fx/env.2" '^TZDIR='
 export LEAF_XYLEM_OS_ZONEINFO="$fx/no-os-zoneinfo" TZDIR=/elsewhere
-echo exit-to-stock >"$fx/plan"
+echo stop >"$fx/plan"
 session start
 unset TZDIR
 check "a TZDIR already set wins" has "$fx/env.3" '^TZDIR=/elsewhere$'
@@ -992,7 +1347,7 @@ check "env.sh agrees: the OS's tzdata wins" same \
     "$(env -i PATH="$PATH" SDCARD_PATH="$fx/root" PLATFORM=mlp1 LEAF_XYLEM_OS_ZONEINFO="$fx/os-zoneinfo" \
         /bin/sh -c '. "$1" && echo "${TZDIR:-none}"' sh "$l/env.sh")" none
 rm -rf "$l/zoneinfo"
-echo exit-to-stock >"$fx/plan"
+echo stop >"$fx/plan"
 session start
 check "no zone files in the payload: no TZDIR" lacks "$fx/env.4" '^TZDIR='
 unset LEAF_XYLEM_OS_ZONEINFO
@@ -1003,7 +1358,7 @@ unset LEAF_XYLEM_OS_ZONEINFO
 # environment to the session's value.
 for p in mlp1 rgdsplus; do
     setup "env-$p" "$p"
-    echo exit-to-stock >"$fx/plan"
+    echo stop >"$fx/plan"
     cp "$SESSION" "$l/leaf-xylem-session"
     cp "${SESSION%/*}/boards/$p" "$l/board"
     sed "s/@PLATFORM@/$p/" "${SESSION%/*}/env.sh" >"$l/env.sh"
@@ -1040,8 +1395,7 @@ for p in mlp1 rgdsplus; do
 done
 
 # ── Leaf's shader presets in RetroArch's user folder ───────────────────────
-# As stock's installer leaves them: both namespaces copied whole, once per
-# release, the rest of the folder the user's.
+# Both Leaf namespaces are copied whole once per release; user folders stay.
 setup shaders
 rel="$fx/root/.system/leaf/platforms/mlp1/shaders"
 usr="$fx/root/.umrk/mlp1/retroarch/.config/retroarch/shaders"
@@ -1049,7 +1403,7 @@ mkdir -p "$rel/leaf-bundled/crt/shaders" "$rel/leaf-recommended"
 echo '{"release":1}' >"$rel/manifest.json"
 echo bundled >"$rel/leaf-bundled/crt/shaders/crt.glsl"
 echo one >"$rel/leaf-recommended/crt-lite.glslp"
-echo exit-to-stock >"$fx/plan"
+echo stop >"$fx/plan"
 session start
 rc=$?
 check "the session ends cleanly" [ "$rc" -eq 0 ]
@@ -1059,40 +1413,40 @@ check "and the bundled shaders, folders and all" \
     cmp -s "$rel/leaf-bundled/crt/shaders/crt.glsl" "$usr/leaf-bundled/crt/shaders/crt.glsl"
 check "a folder for the user's own" [ -d "$usr/custom" ]
 check "the session log says so" has "$LOGF" "shaders: Leaf's presets copied to $usr"
-check "jawakad still started" has "$fx/events" '^start 1 exit-to-stock'
+check "jawakad still started" has "$fx/events" '^start 1 stop'
 # The same release again: nothing copied
 echo kept >"$usr/leaf-recommended/marker"
 echo mine >"$usr/custom/mine.glslp"
 mkdir -p "$usr/shaders_glsl"
-echo exit-to-stock >"$fx/plan"
+echo stop >"$fx/plan"
 session start
 check "the same release isn't copied again" [ -f "$usr/leaf-recommended/marker" ]
 # A new release: Leaf's namespaces replaced, the user's folders kept
 echo '{"release":2}' >"$rel/manifest.json"
 echo two >"$rel/leaf-recommended/crt-lite.glslp"
-echo exit-to-stock >"$fx/plan"
+echo stop >"$fx/plan"
 session start
 check "a new release replaces Leaf's presets" same "$(cat "$usr/leaf-recommended/crt-lite.glslp")" two
-check "whole, as stock's installer does" [ ! -e "$usr/leaf-recommended/marker" ]
+check "old Leaf namespace files are replaced" [ ! -e "$usr/leaf-recommended/marker" ]
 check "the user's presets stay" [ -f "$usr/custom/mine.glslp" ]
 check "and the online updater's" [ -d "$usr/shaders_glsl" ]
 check "nothing left beside them" same "$(ls "$usr" | tr '\n' ' ')" "custom leaf-bundled leaf-recommended shaders_glsl "
 # A namespace removed by hand, and what a power cut leaves mid-copy
 rm -rf "$usr/leaf-bundled"
 mkdir -p "$usr/leaf-recommended.tmp.99" "$usr/leaf-bundled.previous.98"
-echo exit-to-stock >"$fx/plan"
+echo stop >"$fx/plan"
 session start
 check "a missing namespace comes back" [ -f "$usr/leaf-bundled/crt/shaders/crt.glsl" ]
 check "a cut copy's leftovers go" same "$(ls "$usr" | tr '\n' ' ')" "custom leaf-bundled leaf-recommended shaders_glsl "
 
 # A release without Leaf's shaders: nothing to copy, and Leaf starts
 setup shaders-none
-echo exit-to-stock >"$fx/plan"
+echo stop >"$fx/plan"
 session start
 rc=$?
 check "the session ends cleanly" [ "$rc" -eq 0 ]
 check "no shader folder is made" [ ! -e "$fx/root/.umrk/mlp1/retroarch" ]
-check "jawakad still started" has "$fx/events" '^start 1 exit-to-stock'
+check "jawakad still started" has "$fx/events" '^start 1 stop'
 
 # A copy that fails (the user folder's parent is a file): logged, Leaf starts
 setup shaders-fail
@@ -1100,12 +1454,12 @@ rel="$fx/root/.system/leaf/platforms/mlp1/shaders"
 mkdir -p "$rel/leaf-bundled" "$rel/leaf-recommended" "$fx/root/.umrk/mlp1"
 echo '{}' >"$rel/manifest.json"
 : >"$fx/root/.umrk/mlp1/retroarch"
-echo exit-to-stock >"$fx/plan"
+echo stop >"$fx/plan"
 session start
 rc=$?
 check "the session ends cleanly" [ "$rc" -eq 0 ]
 check "the log says the copy failed" has "$LOGF" 'shaders: could not'
-check "jawakad still started" has "$fx/events" '^start 1 exit-to-stock'
+check "jawakad still started" has "$fx/events" '^start 1 stop'
 
 # Anywhere else, the card is xylem's games partition
 setup elsewhere

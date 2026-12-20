@@ -13,7 +13,6 @@ url_for() {
         Catastrophe)                 echo "https://github.com/Helaas/Catastrophe.git" ;;
         Jawaka)                      echo "https://github.com/Helaas/Jawaka.git" ;;
         Thing-File)                  echo "https://github.com/Utility-Muffin-Research-Kitchen/Thing-File.git" ;;
-        ssh-server)                  echo "https://github.com/Helaas/ssh-server.git" ;;
         CentralScrutinizer)          echo "https://github.com/Utility-Muffin-Research-Kitchen/CentralScrutinizer.git" ;;
         Fugazi)                      echo "https://github.com/Utility-Muffin-Research-Kitchen/Fugazi.git" ;;
         joes-calibrage)              echo "https://github.com/Utility-Muffin-Research-Kitchen/joes-calibrage.git" ;;
@@ -28,9 +27,6 @@ url_for() {
         retroarch-builds)            echo "https://github.com/Utility-Muffin-Research-Kitchen/retroarch-builds.git" ;;
         Cores-spruce)                echo "https://github.com/Utility-Muffin-Research-Kitchen/Cores-spruce.git" ;;
         xylem-toolchain)             echo "https://github.com/Utility-Muffin-Research-Kitchen/xylem-toolchain.git" ;;
-        mlp1-toolchain)              echo "https://github.com/Utility-Muffin-Research-Kitchen/mlp1-toolchain.git" ;;
-        miniloong-launcher-switcher) echo "https://github.com/Helaas/miniloong-launcher-switcher.git" ;;
-        miniloong-adb-keeper)        echo "https://github.com/Helaas/miniloong-adb-keeper.git" ;;
         leaf-contracts)              echo "https://github.com/Utility-Muffin-Research-Kitchen/leaf-contracts.git" ;;
         ScummVM-pak)                 echo "https://github.com/Utility-Muffin-Research-Kitchen/ScummVM-pak.git" ;;
         *) echo "" ;;

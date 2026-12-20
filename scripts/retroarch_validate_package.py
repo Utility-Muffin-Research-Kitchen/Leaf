@@ -1013,7 +1013,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         action="append",
         type=Path,
         default=[],
-        help="Validate a staged package root such as miniloong-launcher-switcher/build/package or build/sd.",
+        help="Validate a staged package root such as build/stage/mlp1-xylem/package/.system/leaf/platforms/mlp1.",
     )
     parser.add_argument(
         "--metadata-dir",

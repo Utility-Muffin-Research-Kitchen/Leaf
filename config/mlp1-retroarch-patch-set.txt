@@ -1,6 +1,4 @@
-# The canonical MLP1 RetroArch patch set. Read by stage/mlp1.mk and by
-# scripts/make-sd-release-zip.sh so the staging and release paths cannot drift
-# apart -- keeping two hand-maintained defaults in step failed twice.
+# The canonical RetroArch patch set. Read by xylem/stage-xylem.sh.
 #
 # Order is significant: build-mlp1.sh applies patches in the order listed here,
 # and the build manifest records the string verbatim.
