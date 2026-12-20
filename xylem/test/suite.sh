@@ -165,7 +165,7 @@ EOF
         done
     done
     for b in jawakad jawaka-launcher jawaka-menu jawaka-osd jawaka-platformctl jawaka-inhibitctl \
-        jawaka-retroarchctl jawaka-retroarch-runner jawaka-update-runner jawaka-ledd \
+        jawaka-retroarchctl jawaka-retroarch-runner jawaka-ledd \
         jawaka-second-screen; do
         : >"$JAWAKA_XYLEM_BUILD_DIR/bin/$b"
     done
