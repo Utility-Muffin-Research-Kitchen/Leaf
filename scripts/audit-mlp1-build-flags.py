@@ -48,7 +48,6 @@ SPECS = [
     ManifestSpec("RetroArch", "platforms/mlp1/bin/retroarch.build-manifest.json"),
     ManifestSpec("libretro cores", "platforms/mlp1/cores/build-report.json", kind="cores", allow_missing_flags=True),
     ManifestSpec("PPSSPP", "platforms/mlp1/emulators/ppsspp/manifest.json"),
-    ManifestSpec("DraStic", "platforms/mlp1/emulators/drastic/manifest.json", allow_missing_flags=True),
     ManifestSpec("Mupen64Plus", "platforms/mlp1/emulators/mupen64plus/manifest.json"),
     ManifestSpec("SSH server", "Apps/mlp1/SSHServer.pak/build-manifest.json"),
     ManifestSpec("Thing-File", "Apps/mlp1/Thing-File.pak/build-manifest.json"),

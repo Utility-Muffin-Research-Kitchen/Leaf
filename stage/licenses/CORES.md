@@ -20,15 +20,15 @@ from the named upstream release asset.
 | Core | License | Upstream source |
 |---|---|---|
 | dosbox_pure | GPL-2.0 | https://github.com/libretro/dosbox-pure |
-| drastic (standalone) | LGPL-2.1 | https://github.com/steward-fu/nds |
+| dsperate (standalone) | GPL-3.0-or-later / bundled third-party notices | https://github.com/beebono/DSperate |
+| dsperate_tate (standalone) | GPL-3.0-or-later / bundled third-party notices | https://github.com/beebono/DSperate |
 | fun_drastic (standalone) | Proprietary, used with permission | https://github.com/Utility-Muffin-Research-Kitchen/Fun-Drastic-standalone |
 | easyrpg | GPL-3.0 / bundled third-party notices | https://github.com/EasyRPG/Player |
 | fake08 | MIT | https://github.com/jtothebell/fake-08 |
 | fbalpha2012 | FB Alpha (non-commercial) | https://github.com/libretro/fbalpha2012 |
 | fbneo | FB Neo (non-commercial) | https://github.com/libretro/FBNeo |
 | fceumm | GPL-2.0 | https://github.com/libretro/libretro-fceumm |
-| flycast | GPL-2.0 | https://github.com/flyinghead/flycast |
-| flycast_fast_umrk | GPL-2.0 | https://github.com/flyinghead/flycast |
+| flycastrophe | GPL-2.0 | https://github.com/Helaas/Flycastrophe |
 | flycast_standalone (standalone) | GPL-2.0 / bundled third-party notices | https://github.com/flyinghead/flycast |
 | gambatte | GPL-2.0 | https://github.com/libretro/gambatte-libretro |
 | genesis_plus_gx | Genesis Plus GX (non-commercial) | https://github.com/libretro/Genesis-Plus-GX |
@@ -48,15 +48,17 @@ from the named upstream release asset.
 | pcsx_rearmed | GPL-2.0 | https://github.com/libretro/pcsx_rearmed |
 | picodrive | PicoDrive (non-commercial) | https://github.com/libretro/picodrive |
 | pokemini | GPL-3.0 | https://github.com/libretro/PokeMini |
+| ports (standalone) | MIT | https://github.com/Utility-Muffin-Research-Kitchen/Leaf |
 | ppsspp (standalone) | GPL-2.0+ | https://github.com/hrydgard/ppsspp |
+| ppsspp_gles (standalone) | GPL-2.0+ | https://github.com/hrydgard/ppsspp |
 | prosystem | GPL-2.0 | https://github.com/libretro/prosystem-libretro |
 | puae | GPL-2.0 | https://github.com/libretro/libretro-uae |
 | puae2021 | GPL-2.0 | https://github.com/libretro/libretro-uae |
 | snes9x | Snes9x (non-commercial) | https://github.com/libretro/snes9x |
 | stella2014 | GPL-2.0 | https://github.com/libretro/stella2014-libretro |
 | swanstation | GPL-3.0 | https://github.com/libretro/swanstation |
-| yabasanshiro | GPL-2.0 | https://github.com/libretro/yabause |
-| yabasanshiro (standalone) | GPL-2.0 | https://github.com/Utility-Muffin-Research-Kitchen/Yabasanshiro-standalone |
+| yabadabadoo | GPL-2.0-or-later | https://github.com/ProRapSuperstarOriginalMaster/Yabadabadoo |
+| yabasanshiro_standalone (standalone) | GPL-2.0 | https://github.com/Utility-Muffin-Research-Kitchen/Yabasanshiro-standalone |
 
 Leaf never includes game ROMs or proprietary console BIOS files; users must
 supply their own where an emulator requires them. RetroArch itself is GPL-3.0

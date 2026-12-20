@@ -18,10 +18,10 @@ MODULE = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = MODULE
 SPEC.loader.exec_module(MODULE)
 
-CORE = "flycast_fast_umrk"
+CORE = "flycastrophe"
 CORE_FILE = f"{CORE}_libretro.so"
 INFO_FILE = f"{CORE}_libretro.info"
-CONFIG_FOLDER = "FlyCast Fast UMRK"
+CONFIG_FOLDER = "Flycastrophe"
 
 
 def write(path: Path, content: bytes) -> None:
@@ -34,7 +34,7 @@ class PayloadTests(unittest.TestCase):
         platform = base / "platforms" / "mlp1"
         core_bytes = b"\x7fELF fixture core\n"
         write(platform / "cores" / CORE_FILE, core_bytes)
-        write(platform / "info" / INFO_FILE, b"display_name = \"FlyCast Fast UMRK\"\n")
+        write(platform / "info" / INFO_FILE, b"display_name = \"Flycastrophe\"\n")
         write(
             platform / "defaults" / "cores.json",
             json.dumps(
@@ -42,7 +42,7 @@ class PayloadTests(unittest.TestCase):
                     "cores": [
                         {
                             "id": CORE,
-                            "display_name": "FlyCast Fast UMRK",
+                            "display_name": "Flycastrophe",
                             "type": "retroarch",
                             "libretro_name": CORE,
                             "file_name": CORE_FILE,
@@ -69,22 +69,13 @@ class PayloadTests(unittest.TestCase):
                             "core_file": CORE_FILE,
                             "sha256": hashlib.sha256(core_bytes).hexdigest(),
                             "status": "built",
-                            "library_name": "FlyCast Fast UMRK",
+                            "library_name": "Flycastrophe",
                             "library_name_source": "container",
                             "build_action": "compiled",
                         }
                     ],
                 }
             ).encode(),
-        )
-        write(
-            platform
-            / "defaults"
-            / "retroarch"
-            / "core-options"
-            / CONFIG_FOLDER
-            / f"{CONFIG_FOLDER}.opt",
-            b'reicast_internal_resolution = "640x480"\n',
         )
         return platform
 
@@ -152,18 +143,14 @@ class PayloadTests(unittest.TestCase):
             with self.assertRaisesRegex(MODULE.PayloadError, "not 'packaged'"):
                 self.validate(platform)
 
-    def test_rejects_missing_default_settings_template(self):
+    def test_rejects_catalog_entry_without_a_config_folder(self):
         with tempfile.TemporaryDirectory() as raw:
             platform = self.make_payload(Path(raw))
-            (
-                platform
-                / "defaults"
-                / "retroarch"
-                / "core-options"
-                / CONFIG_FOLDER
-                / f"{CONFIG_FOLDER}.opt"
-            ).unlink()
-            with self.assertRaisesRegex(MODULE.PayloadError, "default settings"):
+            catalog_path = platform / "defaults" / "cores.json"
+            catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+            catalog["cores"][0]["config_folder"] = ""
+            catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+            with self.assertRaisesRegex(MODULE.PayloadError, "config_folder"):
                 self.validate(platform)
 
 

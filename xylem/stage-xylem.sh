@@ -41,13 +41,14 @@
 #                                                 (defaults/ and manifest.json) is
 #                                                 Leaf's config/retroarch/mlp1:
 #                                                 systems.json, cores.json,
-#                                                 retroarch.cfg, arcade_names.txt,
-#                                                 the FlyCast Fast UMRK core
-#                                                 options and manifest.json.
+#                                                 retroarch.cfg, arcade_names.txt
+#                                                 and manifest.json.
 #                                                 Every board runs platform-defaults.py,
 #                                                 which drops SSHServer.pak from
-#                                                 manifest.json and rewrites
-#                                                 mlp1 ids to PLATFORM
+#                                                 manifest.json, removes board-excluded
+#                                                 cores and rewrites mlp1 ids to
+#                                                 PLATFORM
+#   .system/leaf/platforms/PLATFORM/licenses/     stage/licenses/
 #   Themes/                                       the bundled user themes
 #   Roms/ Images/ ... (empty)                     the public folders
 #
@@ -64,10 +65,10 @@
 #   emulators/ppsspp                              PPSSPP-spruce's package built
 #                                                 with MLP1_WAYLAND_WSI=ON
 #
-# and with --emulators, the standalone emulators named (mupen64plus, flycast,
-# drastic, fun-drastic, yabasanshiro, or all of them) at
-# .system/leaf/platforms/PLATFORM/emulators/NAME: each one's stock MLP1 package
-# as stage/mlp1.mk names it (MLP1_<NAME>_PACKAGE), built beforehand. Their
+# and with --emulators, the emulators named (mupen64plus, flycast, dsperate,
+# fun-drastic, yabasanshiro, yabadabadoo, or all of them): each standalone at
+# .system/leaf/platforms/PLATFORM/emulators/NAME (MLP1_<NAME>_PACKAGE), and
+# yabadabadoo (YABADABADOO_PACKAGE) merged into the platform folder. Their
 # launch scripts draw as Wayland clients when the session says
 # LEAF_DISPLAY_SERVER=wayland (umrk-workspace plans/xylem/standalone-emulators.md).
 #
@@ -175,13 +176,14 @@ PAKS_WORKSPACE=${XYLEM_PAKS_WORKSPACE:-$workspace}
 PORTMASTER_XYLEM_DIR=${PORTMASTER_XYLEM_DIR:-$PAKS_WORKSPACE/PortMaster-xylem}
 BUNDLED_APPS="CentralScrutinizer Thing-File Fugazi joes-calibrage"
 BUNDLED_CATASTROPHE_APPS="CentralScrutinizer Fugazi joes-calibrage"
-# --emulators: stage/common.mk's checkouts and stage/mlp1.mk's packages
-STANDALONE_EMULATORS="mupen64plus flycast drastic fun-drastic yabasanshiro"
+# --emulators: stage/common.mk's checkouts and each emulator's package dir
+STANDALONE_EMULATORS="mupen64plus flycast dsperate fun-drastic yabasanshiro yabadabadoo"
 MLP1_MUPEN64PLUS_PACKAGE=${MLP1_MUPEN64PLUS_PACKAGE:-${N64_STANDALONE_DIR:-$workspace/N64-standalone}/output/mlp1/mupen64plus}
 MLP1_FLYCAST_PACKAGE=${MLP1_FLYCAST_PACKAGE:-${FLYCAST_STANDALONE_DIR:-$workspace/Flycast-standalone}/output/mlp1/flycast}
-MLP1_DRASTIC_PACKAGE=${MLP1_DRASTIC_PACKAGE:-$leaf/build/drastic/mlp1/drastic}
+MLP1_DSPERATE_PACKAGE=${MLP1_DSPERATE_PACKAGE:-${DSPERATE_PAK_DIR:-$workspace/DSperate-pak}/output/xylem/dsperate}
 MLP1_FUN_DRASTIC_PACKAGE=${MLP1_FUN_DRASTIC_PACKAGE:-${FUN_DRASTIC_STANDALONE_DIR:-$workspace/Fun-Drastic-standalone}/output/mlp1/fun-drastic}
 MLP1_YABASANSHIRO_PACKAGE=${MLP1_YABASANSHIRO_PACKAGE:-${YABASANSHIRO_STANDALONE_DIR:-$workspace/Yabasanshiro-standalone}/output/mlp1/yabasanshiro}
+YABADABADOO_PACKAGE=${YABADABADOO_PACKAGE:-${YABADABADOO_PAK_DIR:-$workspace/Yabadabadoo-pak}/output/xylem/yabadabadoo}
 # What the image must have instead of launcher/lib
 LIBS="libSDL2-2.0.so.0 libSDL2_ttf-2.0.so.0 libSDL2_image-2.0.so.0 libcurl.so.4 libssl.so.3 libcrypto.so.3 libsqlite3.so.0 libwayland-client.so.0"
 
@@ -206,31 +208,52 @@ emulator_package() {
 	case $1 in
 	mupen64plus) echo "$MLP1_MUPEN64PLUS_PACKAGE" ;;
 	flycast) echo "$MLP1_FLYCAST_PACKAGE" ;;
-	drastic) echo "$MLP1_DRASTIC_PACKAGE" ;;
+	dsperate) echo "$MLP1_DSPERATE_PACKAGE" ;;
 	fun-drastic) echo "$MLP1_FUN_DRASTIC_PACKAGE" ;;
 	yabasanshiro) echo "$MLP1_YABASANSHIRO_PACKAGE" ;;
+	yabadabadoo) echo "$YABADABADOO_PACKAGE" ;;
 	*) return 1 ;;
 	esac
 }
 for e in $emulators; do
-	d=$(emulator_package "$e") || die "no standalone emulator $e (there are: $STANDALONE_EMULATORS)"
-	if [ ! -f "$d/launch.sh" ]; then
-		case $e in
-		drastic) how="OUTPUT_DIR=$d $leaf/scripts/package-drastic-mlp1.sh" ;;
-		*) how="make package-mlp1 in its repo" ;;
-		esac
-		die "no $e package at $d: build it first ($how), or name another with MLP1_$(echo "$e" | tr 'a-z-' 'A-Z_')_PACKAGE"
-	fi
+	d=$(emulator_package "$e") || die "no emulator $e (there are: $STANDALONE_EMULATORS)"
+	case $e in
+	dsperate)
+		for req in launch.sh ra-account-v1 bin/dsperate bin/dsperate-notice; do
+			[ -f "$d/$req" ] ||
+				die "dsperate package at $d is missing $req: build it first, or name another with MLP1_DSPERATE_PACKAGE"
+		done
+		;;
+	yabadabadoo)
+		if [ -e "$d/runtime" ] || [ -e "$d/emulators/yabadabadoo/runtime" ]; then
+			die "refusing yabadabadoo package at $d with a runtime folder: 32-bit libraries come from xylem"
+		fi
+		for req in \
+			cores/yabadabadoo_libretro.so \
+			info/yabadabadoo_libretro.info \
+			emulators/yabadabadoo/retroarch.sh \
+			emulators/yabadabadoo/bin/retroarch \
+			emulators/yabadabadoo/defaults/pulse-client.conf; do
+			[ -f "$d/$req" ] ||
+				die "yabadabadoo package at $d is missing $req: build it first, or name another with YABADABADOO_PACKAGE"
+		done
+		;;
+	*)
+		if [ ! -f "$d/launch.sh" ]; then
+			die "no $e package at $d: build it first (make package-mlp1 in its repo), or name another with MLP1_$(echo "$e" | tr 'a-z-' 'A-Z_')_PACKAGE"
+		fi
+		;;
+	esac
 done
 
 for d in "$JAWAKA_DIR" "$CATASTROPHE_DIR"; do
 	[ -d "$d" ] || die "no checkout at $d (set JAWAKA_DIR, CATASTROPHE_DIR)"
 done
 catalog=$leaf/config/retroarch/mlp1
-for f in systems.json cores.json retroarch.cfg arcade_names.txt manifest.json \
-	"retroarch/core-options/FlyCast Fast UMRK/FlyCast Fast UMRK.opt"; do
+for f in systems.json cores.json retroarch.cfg arcade_names.txt manifest.json; do
 	[ -f "$catalog/$f" ] || die "missing $catalog/$f"
 done
+[ -f "$leaf/stage/licenses/CORES.md" ] || die "missing $leaf/stage/licenses/CORES.md"
 [ -f "$JAWAKA_DIR/ports/$PLATFORM/Makefile" ] || die "$JAWAKA_DIR doesn't build for $PLATFORM: use Jawaka's main branch"
 
 ssh_() {
@@ -257,8 +280,29 @@ if [ "$send" = 1 ]; then
 	card*) die "$host has nothing mounted at $CARD (xylem's games partition)" ;;
 	*) die "$host's image lacks $(echo $missing | tr '\n' ' '): flash a newer image" ;;
 	esac
-	# Never under someone's game: Leaf's stop would end it
-	running=$(ssh_ "pidof retroarch PPSSPPSDL flycast drastic drastic64 mupen64plus yabasanshiro 2> /dev/null; true")
+	# Never under someone's game: Leaf's stop would end it. Yabadabadoo's
+	# 32-bit RetroArch runs via ld-linux-armhf.so.3 --argv0 retroarch, so
+	# BusyBox pidof sees only ld-linux-armhf.so.3; inspect /proc/*/cmdline.
+	running=$(ssh_ '
+		pids=$(pidof retroarch PPSSPPSDL flycast dsperate drastic64 mupen64plus yabasanshiro 2>/dev/null || true)
+		nl="
+"
+		for c in /proc/[0-9]*/cmdline; do
+			[ -r "$c" ] || continue
+			args=$(tr "\0" "\n" < "$c" 2>/dev/null) || continue
+			a0=${args%%"$nl"*}
+			case $a0 in
+			*ld-linux-armhf.so.3)
+				case "$nl$args$nl" in
+				*"${nl}retroarch${nl}"*|*"/retroarch${nl}"*)
+					p=${c#/proc/}; pids="$pids ${p%/cmdline}"
+					;;
+				esac
+				;;
+			esac
+		done
+		echo $pids
+	')
 	[ -z "$running" ] || die "a game runs on $host (pid $running): quit it first"
 	# --portmaster is lab staging: a PortMaster.pak that Pak Rat installed
 	# stays Pak Rat's, as scripts/adb-stage-app-package.sh keeps it
@@ -341,12 +385,13 @@ cp -Rf "$CATASTROPHE_DIR/res/fonts" "$launcher/res/"
 cp -f "$CATASTROPHE_DIR/res/font.ttf" "$launcher/res/font.ttf"
 cp -Rf "$CATASTROPHE_DIR/res/assets" "$launcher/res/assets"
 # Leaf's shared defaults and manifest from config/retroarch/mlp1.
-mkdir -p "$platform_dir/defaults/retroarch/core-options/FlyCast Fast UMRK"
-for f in systems.json cores.json retroarch.cfg arcade_names.txt \
-	"retroarch/core-options/FlyCast Fast UMRK/FlyCast Fast UMRK.opt"; do
+mkdir -p "$platform_dir/defaults"
+for f in systems.json cores.json retroarch.cfg arcade_names.txt; do
 	cp -f "$catalog/$f" "$platform_dir/defaults/$f"
 done
 cp -f "$catalog/manifest.json" "$platform_dir/manifest.json"
+mkdir -p "$platform_dir/licenses"
+cp -Rf "$leaf/stage/licenses/." "$platform_dir/licenses/"
 # Compiled UI translations, as stage/mlp1.mk does: a table with no reviewed
 # entries isn't shipped
 mkdir -p "$platform_dir/i18n"
@@ -416,10 +461,20 @@ if [ -n "$emulators" ]; then
 	mkdir -p "$platform_dir/emulators"
 	for e in $emulators; do
 		d=$(emulator_package "$e")
-		# One that drives KMS itself on stock has to know the Wayland path
-		! grep -q kmsdrm "$d/launch.sh" || grep -q LEAF_DISPLAY_SERVER "$d/launch.sh" ||
-			say "warning: $e's launch.sh drives KMS and predates the Wayland path (LEAF_DISPLAY_SERVER): it won't draw on xylem"
-		cp -Rf "$d" "$platform_dir/emulators/$e"
+		case $e in
+		yabadabadoo)
+			cp -Rf "$d/." "$platform_dir/"
+			chmod 755 "$platform_dir/cores/yabadabadoo_libretro.so" \
+				"$platform_dir/emulators/yabadabadoo/retroarch.sh" \
+				"$platform_dir/emulators/yabadabadoo/bin/retroarch"
+			;;
+		*)
+			# One that drives KMS itself on stock has to know the Wayland path
+			! grep -q kmsdrm "$d/launch.sh" || grep -q LEAF_DISPLAY_SERVER "$d/launch.sh" ||
+				say "warning: $e's launch.sh drives KMS and predates the Wayland path (LEAF_DISPLAY_SERVER): it won't draw on xylem"
+			cp -Rf "$d" "$platform_dir/emulators/$e"
+			;;
+		esac
 	done
 fi
 for d in $PUBLIC_DIRS; do mkdir -p "$pkg/$d"; done
@@ -435,6 +490,33 @@ if [ "$bundled" = 1 ]; then
 else
 	python3 "$leaf/xylem/platform-defaults.py" --no-bundled "$PLATFORM" "$platform_dir" ||
 		die "could not make the MLP1's defaults $PLATFORM's"
+fi
+if [ "$games" = 1 ] || [ -n "$emulators" ]; then
+	python3 - "$platform_dir/defaults/cores.json" "$platform_dir/licenses/CORES.md" << 'EOF' || die "staged CORES.md is missing packaged core license entries"
+import json, re, sys
+from pathlib import Path
+
+cores_path, cores_md_path = Path(sys.argv[1]), Path(sys.argv[2])
+cores_doc = json.loads(cores_path.read_text(encoding="utf-8"))
+md_text = cores_md_path.read_text(encoding="utf-8")
+listed = set()
+for line in md_text.splitlines():
+    match = re.match(r"^\|\s*([a-z0-9_]+)(?:\s+\([^)]*\))?\s*\|", line)
+    if match:
+        listed.add(match.group(1))
+missing = [
+    row["id"]
+    for row in cores_doc.get("cores", [])
+    if isinstance(row, dict)
+    and row.get("status") == "packaged"
+    and row.get("id")
+    and row["id"] not in listed
+]
+if missing:
+    for cid in missing:
+        print(f"stage-xylem: packaged core {cid} is not named in CORES.md", file=sys.stderr)
+    sys.exit(1)
+EOF
 fi
 cp -f "$leaf/xylem/leaf-xylem-session" "$launcher/leaf-xylem-session"
 cp -f "$board" "$launcher/board"
@@ -505,26 +587,50 @@ t0=$(date +%s)
 COPYFILE_DISABLE=1 tar -C "$pkg" --uid 0 --gid 0 -cf - . |
 	ssh_ "cd $CARD && rm -rf $stale && tar -xof - && sync"
 say "copied in $(($(date +%s) - t0)) s"
+# Dispatch ELF binaries by EI_CLASS (byte 5): 1 = 32-bit armhf, 2 = 64-bit aarch64.
+elf_check_fn='check_elf() {
+	_f="$1"; _lp="$2"
+	[ -f "$_f" ] || return 0
+	_hdr=$(dd if="$_f" bs=5 count=1 2>/dev/null | od -An -tx1 | tr -d " \t\n")
+	case "$_hdr" in
+	7[fF]454[cC]4601)
+		if [ ! -x /lib/ld-linux-armhf.so.3 ]; then
+			echo "$_f: /lib/ld-linux-armhf.so.3 not found"
+			return 0
+		fi
+		/lib/ld-linux-armhf.so.3 --library-path /usr/lib32 --list "./$_f" 2>&1 | grep "not found" | sed "s#^[[:space:]]*#$_f: #"
+		;;
+	7[fF]454[cC]4602)
+		if [ -n "$_lp" ] && [ -d "$_lp" ]; then
+			LD_LIBRARY_PATH="$_lp" /lib/ld-linux-aarch64.so.1 --list "./$_f" 2>&1 | grep "not found" | sed "s#^[[:space:]]*#$_f: #"
+		else
+			/lib/ld-linux-aarch64.so.1 --list "./$_f" 2>&1 | grep "not found" | sed "s#^[[:space:]]*#$_f: #"
+		fi
+		;;
+	esac
+}'
 if [ "$games" = 1 ]; then
 	# What the image's loader can't resolve, with the GPU driver this boot runs
-	bad=$(ssh_ "cd $CARD/$rel && for f in bin/retroarch cores/*_libretro.so emulators/*/bin/PPSSPPSDL; do
-		[ -f \$f ] || continue
-		/lib/ld-linux-aarch64.so.1 --list ./\$f 2>&1 | grep 'not found' | sed \"s#^[[:space:]]*#\$f: #\"
-	done; true")
+	bad=$(ssh_ "$elf_check_fn"'
+		cd "'"$CARD/$rel"'" && for f in bin/retroarch cores/*_libretro.so emulators/*/bin/PPSSPPSDL emulators/yabadabadoo/bin/retroarch; do
+			check_elf "$f" ""
+		done; true')
 	if [ -n "$bad" ]; then
 		say "these won't start on $host's image:"
 		echo "$bad" | sed 's/^/  /'
 	fi
 fi
 if [ -n "$emulators" ]; then
-	# The same for the standalone emulators, each with its own lib/ first as
-	# its launch script has it
-	bad=$(ssh_ "cd $CARD/$rel && for e in $emulators; do
-		for f in emulators/\$e/bin/* emulators/\$e/lib/*.so*; do
-			[ -f \$f ] || continue
-			LD_LIBRARY_PATH=emulators/\$e/lib /lib/ld-linux-aarch64.so.1 --list ./\$f 2>&1 | grep 'not found' | sed \"s#^[[:space:]]*#\$f: #\"
-		done
-	done; true")
+	# The same for the emulators, each with its own lib/ first for 64-bit standalones
+	bad=$(ssh_ "$elf_check_fn"'
+		cd "'"$CARD/$rel"'" && for e in '"$emulators"'; do
+			for f in emulators/$e/bin/* emulators/$e/lib/*.so*; do
+				check_elf "$f" "emulators/$e/lib"
+			done
+			if [ "$e" = yabadabadoo ]; then
+				check_elf cores/yabadabadoo_libretro.so ""
+			fi
+		done; true')
 	if [ -n "$bad" ]; then
 		say "these emulator files won't load on $host's image:"
 		echo "$bad" | sed 's/^/  /'

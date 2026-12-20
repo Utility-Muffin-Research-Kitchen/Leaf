@@ -19,10 +19,15 @@ def fixture(root, platform="mlp1"):
     write(root / "defaults/systems.json",
           {"version": 2, "platform": platform, "systems": [
               {"id": "SFC", "name": "Super Nintendo"},
+              {"id": "NDS", "default_core": "dsperate",
+               "alternate_cores": ["dsperate_tate", "fun_drastic"]},
               {"id": "PORTS", "default_core": "ports", "rom_root": "Roms/PORTS"}]})
     write(root / "defaults/cores.json",
           {"version": 2, "platform": platform, "cores": [
               {"id": "snes9x", "platforms": ["mlp1"], "path": None},
+              {"id": "dsperate", "platforms": ["mlp1"], "path": "emulators/dsperate/launch.sh"},
+              {"id": "dsperate_tate", "platforms": ["mlp1"], "path": "emulators/dsperate/launch.sh"},
+              {"id": "fun_drastic", "platforms": ["mlp1"], "path": "emulators/fun-drastic/launch.sh"},
               {"id": "ppsspp", "platforms": ["mlp1"], "path": "emulators/ppsspp/launch.sh"},
               {"id": "ports", "platforms": ["mlp1"], "path": "emulators/ports/launch.sh"}]})
     write(root / "manifest.json",
@@ -54,9 +59,13 @@ with tempfile.TemporaryDirectory(dir=SCRIPT.parent) as tmp:
     assert systems["platform"] == cores["platform"] == manifest["platform"] == "rgdsplus"
     by_system = {s["id"]: s for s in systems["systems"]}
     assert by_system["SFC"]["name"] == "Super Nintendo"
+    assert by_system["NDS"]["default_core"] == "dsperate"
+    assert by_system["NDS"]["alternate_cores"] == ["fun_drastic"]
     assert by_system["PORTS"]["rom_root"] == "Roms/PORTS"
     assert by_system["PORTS"]["default_core"] == "ports"
     by_core = {c["id"]: c for c in cores["cores"]}
+    assert "dsperate_tate" not in by_core
+    assert "dsperate" in by_core and "fun_drastic" in by_core
     assert all(c["platforms"] == ["rgdsplus"] for c in by_core.values())
     assert by_core["ppsspp"]["path"] == "emulators/ppsspp/launch.sh"
     assert by_core["ports"]["path"] == "emulators/ports/launch.sh"
@@ -68,7 +77,9 @@ with tempfile.TemporaryDirectory(dir=SCRIPT.parent) as tmp:
         "shared/RetroArch.pak",
     ]
     for path in root.rglob("*.json"):
-        assert "mlp1" not in path.read_text(), path
+        text = path.read_text()
+        assert "mlp1" not in text, path
+        assert "dsperate_tate" not in text, path
 
     # On mlp1, systems.json and cores.json stay untouched while manifest.json
     # drops SSHServer.pak and keeps the 4 bundled paks + shared/RetroArch.pak.
@@ -129,6 +140,19 @@ with tempfile.TemporaryDirectory(dir=SCRIPT.parent) as tmp:
         "mlp1/Fugazi.pak",
         "shared/RetroArch.pak",
     ]
+
+    # Removing a system's default_core must fail rather than leave it broken.
+    bad_default = Path(tmp) / "bad-default"
+    fixture(bad_default)
+    bad_systems = json.loads((bad_default / "defaults/systems.json").read_text())
+    for system in bad_systems["systems"]:
+        if system["id"] == "NDS":
+            system["default_core"] = "dsperate_tate"
+            system["alternate_cores"] = ["dsperate", "fun_drastic"]
+    write(bad_default / "defaults/systems.json", bad_systems)
+    done_bad = run(bad_default, "rgdsplus")
+    assert done_bad.returncode != 0
+    assert "dsperate_tate" in done_bad.stderr, done_bad.stderr
 
     # Not the MLP1's: refused, whether it was done already or is something else
     assert run(root, "rgdsplus").returncode != 0

@@ -18,7 +18,8 @@ url_for() {
         Fugazi)                      echo "https://github.com/Utility-Muffin-Research-Kitchen/Fugazi.git" ;;
         joes-calibrage)              echo "https://github.com/Utility-Muffin-Research-Kitchen/joes-calibrage.git" ;;
         PPSSPP-spruce)               echo "https://github.com/Utility-Muffin-Research-Kitchen/PPSSPP-spruce.git" ;;
-        steward-fu-nds)              echo "https://github.com/Helaas/nds.git" ;;
+        DSperate-pak)                echo "https://github.com/Utility-Muffin-Research-Kitchen/DSperate-pak.git" ;;
+        Yabadabadoo-pak)             echo "https://github.com/Utility-Muffin-Research-Kitchen/Yabadabadoo-pak.git" ;;
         N64-standalone)              echo "https://github.com/Utility-Muffin-Research-Kitchen/leaf-n64-standalone.git" ;;
         Flycast-standalone)          echo "https://github.com/Utility-Muffin-Research-Kitchen/Flycast-standalone.git" ;;
         Yabasanshiro-standalone)     echo "https://github.com/Utility-Muffin-Research-Kitchen/Yabasanshiro-standalone.git" ;;

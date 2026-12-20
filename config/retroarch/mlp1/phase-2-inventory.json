@@ -2,23 +2,23 @@
   "version": 1,
   "platform": "mlp1",
   "generated_by": "scripts/retroarch_generate_metadata.py",
-  "source_core_count": 32,
-  "source_info_count": 32,
-  "generated_core_count": 74,
+  "source_core_count": 30,
+  "source_info_count": 30,
+  "generated_core_count": 71,
   "generated_system_count": 45,
   "packaged_core_count": 40,
-  "missing_core_count": 34,
+  "missing_core_count": 31,
   "packaged_core_ids": [
     "dosbox_pure",
-    "drastic",
+    "dsperate",
+    "dsperate_tate",
     "easyrpg",
     "fake08",
     "fbalpha2012",
     "fbneo",
     "fceumm",
-    "flycast",
-    "flycast_fast_umrk",
     "flycast_standalone",
+    "flycastrophe",
     "fun_drastic",
     "gambatte",
     "genesis_plus_gx",
@@ -47,7 +47,7 @@
     "snes9x",
     "stella2014",
     "swanstation",
-    "yabasanshiro",
+    "yabadabadoo",
     "yabasanshiro_standalone"
   ],
   "missing_core_ids": [
@@ -59,7 +59,6 @@
     "gearboy",
     "gearsystem",
     "km_duckswanstation_xtreme_amped",
-    "km_flycast_xtreme",
     "km_ludicrousn64_2k22_xtreme_amped",
     "km_mame2003_xtreme",
     "km_parallel_n64_xtreme_amped_turbo",
@@ -82,9 +81,7 @@
     "tgbdual",
     "vba_next",
     "vbam",
-    "vecx",
-    "yabasanshiro_a133p",
-    "yabasanshiro_smartpros"
+    "vecx"
   ],
   "warnings": []
 }

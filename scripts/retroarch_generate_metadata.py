@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import json
 import re
@@ -17,8 +18,7 @@ import retroarch_inventory
 ARCHIVE_EXTENSIONS = {"zip", "7z", "rar", "gz"}
 PLAYLIST_EXTENSIONS = {"m3u", "m3u8"}
 KNOWN_DISK_CONTROL_CORES = {
-    "flycast",
-    "flycast_fast_umrk",
+    "flycastrophe",
     "genesis_plus_gx",
     "mednafen_pce_fast",
     "np2kai",
@@ -26,13 +26,23 @@ KNOWN_DISK_CONTROL_CORES = {
     "puae",
     "puae2021",
     "swanstation",
-    "yabasanshiro",
+    "yabadabadoo",
 }
 DEFER_NAME_MARKERS = {"standalone", "stock", "native", "drastic", "ffplay", "pak"}
 BLOCKED_PATTERN_WORDS = {"shit"}
 # Reference catalogs may advertise cores that are not part of the MLP1 release
 # policy. Keep them out until an artifact or stock-parity entry promotes them.
-EXCLUDED_REFERENCE_CORE_IDS = {"flycast2021", "flycast2024"}
+EXCLUDED_REFERENCE_CORE_IDS = {
+    "drastic",
+    "flycast",
+    "flycast2021",
+    "flycast2024",
+    "flycast_fast_umrk",
+    "km_flycast_xtreme",
+    "yabasanshiro",
+    "yabasanshiro_a133p",
+    "yabasanshiro_smartpros",
+}
 
 # Exact values returned by retro_get_system_info().library_name for the MLP1
 # stock-parity artifacts. RetroArch uses this byte-for-byte as the per-core
@@ -46,8 +56,7 @@ MLP1_PACKAGED_CORE_LIBRARY_NAMES = {
     "fbalpha2012": "FB Alpha 2012",
     "fbneo": "FinalBurn Neo",
     "fceumm": "FCEUmm",
-    "flycast": "Flycast",
-    "flycast_fast_umrk": "FlyCast Fast UMRK",
+    "flycastrophe": "Flycastrophe",
     "gambatte": "Gambatte",
     "genesis_plus_gx": "Genesis Plus GX",
     "gpsp": "gpSP",
@@ -71,7 +80,6 @@ MLP1_PACKAGED_CORE_LIBRARY_NAMES = {
     "snes9x": "Snes9x",
     "stella2014": "Stella 2014",
     "swanstation": "SwanStation",
-    "yabasanshiro": "YabaSanshiro",
 }
 
 # A flat save/state may only be recovered into the core that historically
@@ -80,7 +88,6 @@ MLP1_PACKAGED_CORE_LIBRARY_NAMES = {
 LEGACY_FLAT_CORE_BY_SYSTEM = {
     "32X": "genesis_plus_gx",
     "ATARI2600": "stella2014",
-    "DC": "flycast",
     "DOS": "dosbox_pure",
     "EASYRPG": "easyrpg",
     "FC": "fceumm",
@@ -100,7 +107,6 @@ LEGACY_FLAT_CORE_BY_SYSTEM = {
     "PCE": "mednafen_pce_fast",
     "PCECD": "mednafen_pce_fast",
     "PICO8": "fake08",
-    "SATURN": "yabasanshiro",
     "SEGACD": "genesis_plus_gx",
     "SEVENTYEIGHTHUNDRED": "prosystem",
     "SFC": "snes9x",
@@ -141,6 +147,37 @@ def config_folder_error(value: Any) -> str | None:
         return f"uses reserved DOS device name {reserved_stem}"
     return None
 
+
+def is_cores_spruce_packaged_core(row: Any) -> bool:
+    """Return True for 64-bit libretro cores built and probed by Cores-spruce.
+
+    A RetroArch core with a custom frontend (such as 32-bit Yabadabadoo) is
+    packaged outside Cores-spruce and is neither built nor probed there.
+    """
+    return (
+        isinstance(row, dict)
+        and row.get("type") == "retroarch"
+        and row.get("status") == "packaged"
+        and not row.get("frontend")
+    )
+
+
+def frontend_object_error(value: Any) -> str | None:
+    """Validate the exact leaf-ra-1 frontend object shape Jawaka expects."""
+    if not isinstance(value, dict):
+        return "must be an object"
+    if set(value.keys()) != {"path", "protocol"}:
+        return f"must have exact keys 'path' and 'protocol', got {sorted(value.keys())!r}"
+    if value.get("protocol") != "leaf-ra-1":
+        return f"protocol must be 'leaf-ra-1', got {value.get('protocol')!r}"
+    path = value.get("path")
+    if not isinstance(path, str) or not path or path.startswith("/") or "\\" in path:
+        return f"path must be a non-empty relative POSIX path, got {path!r}"
+    if any(ord(char) < 32 for char in path) or ".." in path.split("/"):
+        return f"path is not safe: {path!r}"
+    return None
+
+
 SUPPLEMENTAL_CORE_ROWS = [
     {
         "id": "bluemsx",
@@ -159,14 +196,14 @@ SUPPLEMENTAL_CORE_ROWS = [
         "status": "missing",
     },
     {
-        "id": "drastic",
-        "display_name": "DraStic",
+        "id": "dsperate",
+        "display_name": "DSperate",
         "type": "path",
         "libretro_name": None,
         "file_name": None,
         "config_folder": None,
         "info_name": None,
-        "path": "emulators/drastic/launch.sh",
+        "path": "emulators/dsperate/launch.sh",
         "supports_menu": True,
         "supports_savestate": False,
         "supports_disk_control": False,
@@ -175,9 +212,24 @@ SUPPLEMENTAL_CORE_ROWS = [
         "status": "packaged",
     },
     {
-        # Fun DraStic is the same closed-source drastic64 binary as "drastic"
-        # with tenlevels' frontend hooked in over SDL. It is an alternate, not
-        # a replacement: DraStic stays the NDS default.
+        "id": "dsperate_tate",
+        "display_name": "DSperate TATE",
+        "type": "path",
+        "libretro_name": None,
+        "file_name": None,
+        "config_folder": None,
+        "info_name": None,
+        "path": "emulators/dsperate/launch.sh",
+        "supports_menu": True,
+        "supports_savestate": False,
+        "supports_disk_control": False,
+        "needs_swap": False,
+        "platforms": ["mlp1"],
+        "status": "packaged",
+    },
+    {
+        # Fun DraStic hooks tenlevels' frontend over the closed-source drastic64
+        # binary and stays an alternate behind DSperate.
         "id": "fun_drastic",
         "display_name": "Fun DraStic",
         "type": "path",
@@ -309,6 +361,26 @@ SUPPLEMENTAL_CORE_ROWS = [
         "status": "missing",
     },
     {
+        "id": "yabadabadoo",
+        "display_name": "Yabadabadoo",
+        "type": "retroarch",
+        "libretro_name": "yabadabadoo",
+        "file_name": "yabadabadoo_libretro.so",
+        "config_folder": "Yabadabadoo",
+        "info_name": "yabadabadoo_libretro.info",
+        "path": None,
+        "frontend": {
+            "path": "emulators/yabadabadoo/retroarch.sh",
+            "protocol": "leaf-ra-1",
+        },
+        "supports_menu": True,
+        "supports_savestate": True,
+        "supports_disk_control": True,
+        "needs_swap": False,
+        "platforms": ["mlp1"],
+        "status": "packaged",
+    },
+    {
         "id": "yabasanshiro_standalone",
         "display_name": "YabaSanshiro Standalone",
         "type": "path",
@@ -326,7 +398,7 @@ SUPPLEMENTAL_CORE_ROWS = [
         "status": "packaged",
     },
 ]
-CORE_ORDER_AFTER = {"yabasanshiro_standalone": "yabasanshiro"}
+CORE_ORDER_AFTER: dict[str, str] = {}
 SUPPLEMENTAL_SYSTEM_ROWS = [
     {
         "id": "SEGACD",
@@ -449,17 +521,17 @@ SUPPLEMENTAL_SYSTEM_ROWS = [
         "ignore_file_names": [],
         "playlist_extensions": [],
         "m3u_generation": "none",
-        "default_core": "drastic",
-        "alternate_cores": ["fun_drastic"],
+        "default_core": "dsperate",
+        "alternate_cores": ["dsperate_tate", "fun_drastic"],
         "rom_root": "Roms/NDS",
         "image_root": "Images/NDS",
         "bios_notes": [
-            "Both Nintendo DS emulators bundle DraStic's own free replacement "
-            "BIOS, so no BIOS file of your own is needed to play.",
-            "A few games refuse to start without the original Nintendo BIOS, "
-            "and the DS firmware settings need the firmware dump. Put "
-            "nds_bios_arm7.bin (16 KB), nds_bios_arm9.bin (4 KB) and "
-            "nds_firmware.bin in BIOS/NDS.",
+            "Both Nintendo DS emulators bring a free replacement BIOS, so no "
+            "BIOS file of your own is needed to play.",
+            "If you have the original files, put nds_bios_arm7.bin (16 KB), "
+            "nds_bios_arm9.bin (4 KB) and nds_firmware.bin in BIOS/NDS.",
+            "DSperate opens .nds and .zip files. For a .7z file, choose Fun "
+            "DraStic or extract it first.",
         ],
     },
     {
@@ -739,11 +811,15 @@ SYSTEM_BIOS_NOTES = {
     "PC98": [
         "np2kai/font.bmp or np2kai/FONT.ROM (needed for text, place under BIOS)"
     ],
+    "SATURN": [
+        "SATURN/sega_101.bin (Japan), SATURN/mpr-17933.bin (USA and Europe) "
+        "or SATURN/saturn_bios.bin (required, user-supplied, place under BIOS)"
+    ],
 }
 ADDITIONAL_SYSTEM_MAPPINGS = {
     "AMIGA": "puae",
-    "ATOMISWAVE": "flycast_standalone",
-    "NAOMI": "flycast_standalone",
+    "ATOMISWAVE": "flycastrophe",
+    "NAOMI": "flycastrophe",
     "PC98": "np2kai",
 }
 NAME_MAP_SYSTEM_IDS = {
@@ -765,28 +841,16 @@ SYSTEM_CORE_OVERRIDES = {
         "alternate_cores": ["puae"],
     },
     "DC": {
-        "default_core": "flycast_standalone",
-        "alternate_cores": [
-            "flycast",
-            "flycast_fast_umrk",
-            "km_flycast_xtreme",
-        ],
+        "default_core": "flycastrophe",
+        "alternate_cores": ["flycast_standalone"],
     },
     "ATOMISWAVE": {
-        "default_core": "flycast_standalone",
-        "alternate_cores": [
-            "flycast",
-            "flycast_fast_umrk",
-            "km_flycast_xtreme",
-        ],
+        "default_core": "flycastrophe",
+        "alternate_cores": ["flycast_standalone"],
     },
     "NAOMI": {
-        "default_core": "flycast_standalone",
-        "alternate_cores": [
-            "flycast",
-            "flycast_fast_umrk",
-            "km_flycast_xtreme",
-        ],
+        "default_core": "flycastrophe",
+        "alternate_cores": ["flycast_standalone"],
     },
     "PC98": {
         "default_core": "np2kai",
@@ -811,12 +875,8 @@ SYSTEM_CORE_OVERRIDES = {
         "alternate_cores": [],
     },
     "SATURN": {
-        "default_core": "yabasanshiro",
-        "alternate_cores": [
-            "yabasanshiro_standalone",
-            "yabasanshiro_a133p",
-            "yabasanshiro_smartpros",
-        ],
+        "default_core": "yabadabadoo",
+        "alternate_cores": ["yabasanshiro_standalone"],
     },
 }
 
@@ -935,9 +995,7 @@ def validate_build_report_contract(
     expected_rows = [
         row
         for row in cores.get("cores", [])
-        if isinstance(row, dict)
-        and row.get("type") == "retroarch"
-        and row.get("status") == "packaged"
+        if is_cores_spruce_packaged_core(row)
     ]
     expected_by_id = {row.get("id"): row for row in expected_rows if row.get("id")}
     expected_ids = set(expected_by_id)
@@ -1110,7 +1168,6 @@ def humanize_core_id(core_id: str) -> str:
         "2048": "2048",
         "fbneo": "FinalBurn Neo",
         "fceumm": "FCEUmm",
-        "flycast_fast_umrk": "FlyCast Fast UMRK",
         "mgba": "mGBA",
         "mupen64plus_next": "Mupen64Plus Next",
         "pcsx_rearmed": "PCSX-ReARMed",
@@ -1204,7 +1261,7 @@ def build_core_catalog(inventory: dict[str, Any], stock_core_ids: list[str]) -> 
 
     core_ids = set(stock_core_ids)
     core_ids.update(core_id_from_file(file_name) for file_name in core_files)
-    core_ids.update(current_default_core_ids(inventory))
+    core_ids.update(current_default_core_ids(inventory) - EXCLUDED_REFERENCE_CORE_IDS)
     core_ids.update(reference_core_ids_for_current_systems(inventory))
 
     rows: list[dict[str, Any]] = []
@@ -1250,7 +1307,7 @@ def build_core_catalog(inventory: dict[str, Any], stock_core_ids: list[str]) -> 
 
     rows_by_id = {row["id"]: row for row in rows}
     for row in SUPPLEMENTAL_CORE_ROWS:
-        rows_by_id[row["id"]] = dict(row)
+        rows_by_id[row["id"]] = copy.deepcopy(row)
     for row in rows_by_id.values():
         row.setdefault("requires_direct_drm", False)
     core_ids = sorted(rows_by_id)
@@ -1511,16 +1568,24 @@ def validate_generated(
                     )
                 else:
                     packaged_config_folders[config_folder.casefold()] = (core_id, config_folder)
-                expected_library_name = MLP1_PACKAGED_CORE_LIBRARY_NAMES.get(core_id)
-                if expected_library_name is None:
-                    errors.append(f"{core_id}: packaged core has no probed MLP1 library_name")
-                elif config_folder != expected_library_name:
-                    errors.append(
-                        f"{core_id}: config_folder {config_folder!r} does not match probed "
-                        f"library_name {expected_library_name!r}"
-                    )
-        elif not core.get("path"):
-            errors.append(f"{core_id}: path core missing path")
+                if is_cores_spruce_packaged_core(core):
+                    expected_library_name = MLP1_PACKAGED_CORE_LIBRARY_NAMES.get(core_id)
+                    if expected_library_name is None:
+                        errors.append(f"{core_id}: packaged core has no probed MLP1 library_name")
+                    elif config_folder != expected_library_name:
+                        errors.append(
+                            f"{core_id}: config_folder {config_folder!r} does not match probed "
+                            f"library_name {expected_library_name!r}"
+                        )
+            if "frontend" in core:
+                fe_error = frontend_object_error(core.get("frontend"))
+                if fe_error:
+                    errors.append(f"{core_id}: invalid frontend: {fe_error}")
+        else:
+            if not core.get("path"):
+                errors.append(f"{core_id}: path core missing path")
+            if "frontend" in core:
+                errors.append(f"{core_id}: path core must not declare frontend")
 
     for system in systems.get("systems", []):
         system_id = system.get("id")

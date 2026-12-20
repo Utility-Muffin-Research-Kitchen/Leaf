@@ -60,14 +60,33 @@
       "status": "packaged"
     },
     {
-      "id": "drastic",
-      "display_name": "DraStic",
+      "id": "dsperate",
+      "display_name": "DSperate",
       "type": "path",
       "libretro_name": null,
       "file_name": null,
       "config_folder": null,
       "info_name": null,
-      "path": "emulators/drastic/launch.sh",
+      "path": "emulators/dsperate/launch.sh",
+      "supports_menu": true,
+      "supports_savestate": false,
+      "supports_disk_control": false,
+      "needs_swap": false,
+      "platforms": [
+        "mlp1"
+      ],
+      "status": "packaged",
+      "requires_direct_drm": false
+    },
+    {
+      "id": "dsperate_tate",
+      "display_name": "DSperate TATE",
+      "type": "path",
+      "libretro_name": null,
+      "file_name": null,
+      "config_folder": null,
+      "info_name": null,
+      "path": "emulators/dsperate/launch.sh",
       "supports_menu": true,
       "supports_savestate": false,
       "supports_disk_control": false,
@@ -231,44 +250,6 @@
       "status": "packaged"
     },
     {
-      "id": "flycast",
-      "display_name": "Flycast",
-      "type": "retroarch",
-      "libretro_name": "flycast",
-      "file_name": "flycast_libretro.so",
-      "config_folder": "Flycast",
-      "info_name": "flycast_libretro.info",
-      "path": null,
-      "supports_menu": true,
-      "supports_savestate": true,
-      "supports_disk_control": true,
-      "needs_swap": false,
-      "requires_direct_drm": false,
-      "platforms": [
-        "mlp1"
-      ],
-      "status": "packaged"
-    },
-    {
-      "id": "flycast_fast_umrk",
-      "display_name": "FlyCast Fast UMRK",
-      "type": "retroarch",
-      "libretro_name": "flycast_fast_umrk",
-      "file_name": "flycast_fast_umrk_libretro.so",
-      "config_folder": "FlyCast Fast UMRK",
-      "info_name": "flycast_fast_umrk_libretro.info",
-      "path": null,
-      "supports_menu": true,
-      "supports_savestate": true,
-      "supports_disk_control": true,
-      "needs_swap": false,
-      "requires_direct_drm": false,
-      "platforms": [
-        "mlp1"
-      ],
-      "status": "packaged"
-    },
-    {
       "id": "flycast_standalone",
       "display_name": "Flycast Standalone",
       "type": "path",
@@ -282,6 +263,25 @@
       "supports_disk_control": false,
       "needs_swap": false,
       "requires_direct_drm": true,
+      "platforms": [
+        "mlp1"
+      ],
+      "status": "packaged"
+    },
+    {
+      "id": "flycastrophe",
+      "display_name": "Flycastrophe",
+      "type": "retroarch",
+      "libretro_name": "flycastrophe",
+      "file_name": "flycastrophe_libretro.so",
+      "config_folder": "Flycastrophe",
+      "info_name": "flycastrophe_libretro.info",
+      "path": null,
+      "supports_menu": true,
+      "supports_savestate": true,
+      "supports_disk_control": true,
+      "needs_swap": false,
+      "requires_direct_drm": false,
       "platforms": [
         "mlp1"
       ],
@@ -447,25 +447,6 @@
       "file_name": "km_duckswanstation_xtreme_amped_libretro.so",
       "config_folder": "DuckSwanStation Xtreme Amped",
       "info_name": "km_duckswanstation_xtreme_amped_libretro.info",
-      "path": null,
-      "supports_menu": true,
-      "supports_savestate": true,
-      "supports_disk_control": false,
-      "needs_swap": false,
-      "requires_direct_drm": false,
-      "platforms": [
-        "mlp1"
-      ],
-      "status": "missing"
-    },
-    {
-      "id": "km_flycast_xtreme",
-      "display_name": "Flycast Xtreme",
-      "type": "retroarch",
-      "libretro_name": "km_flycast_xtreme",
-      "file_name": "km_flycast_xtreme_libretro.so",
-      "config_folder": "Flycast Xtreme",
-      "info_name": "km_flycast_xtreme_libretro.info",
       "path": null,
       "supports_menu": true,
       "supports_savestate": true,
@@ -1333,23 +1314,27 @@
       "requires_direct_drm": false
     },
     {
-      "id": "yabasanshiro",
-      "display_name": "YabaSanshiro",
+      "id": "yabadabadoo",
+      "display_name": "Yabadabadoo",
       "type": "retroarch",
-      "libretro_name": "yabasanshiro",
-      "file_name": "yabasanshiro_libretro.so",
-      "config_folder": "YabaSanshiro",
-      "info_name": "yabasanshiro_libretro.info",
+      "libretro_name": "yabadabadoo",
+      "file_name": "yabadabadoo_libretro.so",
+      "config_folder": "Yabadabadoo",
+      "info_name": "yabadabadoo_libretro.info",
       "path": null,
+      "frontend": {
+        "path": "emulators/yabadabadoo/retroarch.sh",
+        "protocol": "leaf-ra-1"
+      },
       "supports_menu": true,
       "supports_savestate": true,
       "supports_disk_control": true,
       "needs_swap": false,
-      "requires_direct_drm": false,
       "platforms": [
         "mlp1"
       ],
-      "status": "packaged"
+      "status": "packaged",
+      "requires_direct_drm": false
     },
     {
       "id": "yabasanshiro_standalone",
@@ -1369,44 +1354,6 @@
         "mlp1"
       ],
       "status": "packaged"
-    },
-    {
-      "id": "yabasanshiro_a133p",
-      "display_name": "Yabasanshiro A133p",
-      "type": "retroarch",
-      "libretro_name": "yabasanshiro_a133p",
-      "file_name": "yabasanshiro_a133p_libretro.so",
-      "config_folder": "Yabasanshiro A133p",
-      "info_name": "yabasanshiro_a133p_libretro.info",
-      "path": null,
-      "supports_menu": true,
-      "supports_savestate": true,
-      "supports_disk_control": false,
-      "needs_swap": false,
-      "requires_direct_drm": false,
-      "platforms": [
-        "mlp1"
-      ],
-      "status": "missing"
-    },
-    {
-      "id": "yabasanshiro_smartpros",
-      "display_name": "Yabasanshiro Smartpros",
-      "type": "retroarch",
-      "libretro_name": "yabasanshiro_smartpros",
-      "file_name": "yabasanshiro_smartpros_libretro.so",
-      "config_folder": "Yabasanshiro Smartpros",
-      "info_name": "yabasanshiro_smartpros_libretro.info",
-      "path": null,
-      "supports_menu": true,
-      "supports_savestate": true,
-      "supports_disk_control": false,
-      "needs_swap": false,
-      "requires_direct_drm": false,
-      "platforms": [
-        "mlp1"
-      ],
-      "status": "missing"
     }
   ]
 }

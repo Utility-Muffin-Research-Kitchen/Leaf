@@ -37,7 +37,6 @@ help:
 	@echo "  make stage-retroarch DEVICE=mlp1          RetroArch binary + cores + info + shaders"
 	@echo "  make stage-core-test CORE=np2kai DEVICE=mlp1  testing only: stage one checksum-verified core"
 	@echo "  make stage-emulator EMULATOR=ppsspp DEVICE=mlp1 stage a standalone emulator"
-	@echo "  make stage-emulator EMULATOR=drastic DEVICE=mlp1 stage DraStic"
 	@echo "  make stage-emulator EMULATOR=mupen64plus DEVICE=mlp1 stage standalone N64"
 	@echo "  make stage-emulator EMULATOR=flycast DEVICE=mlp1 stage standalone Dreamcast"
 	@echo "  make stage-emulator EMULATOR=yabasanshiro DEVICE=mlp1 stage standalone Saturn"
@@ -52,7 +51,6 @@ help:
 	@echo "  make stage-app APP=Nimbus DEVICE=mlp1       explicitly stage the optional Nimbus app"
 	@echo "  make stage-app APP=PortMaster-mlp1 DEVICE=mlp1 explicitly stage the optional PortMaster app"
 	@echo "  make stage-app APP=ScummVM-pak DEVICE=mlp1 explicitly stage the reference content pak"
-	@echo "  make stage-app APP=DSperate-pak DEVICE=mlp1 explicitly stage the optional DSperate content pak"
 	@echo "  make release-zips DEVICE=mlp1             build end-user install + recovery ZIPs"
 	@echo "    REBUILD_CORES=1                         explicitly permit compiling missing/stale cores"
 	@echo "    FORCE_REBUILD_CORES=1                   with REBUILD_CORES=1, bypass every valid cache hit"
@@ -196,6 +194,7 @@ xylem-stage:
 	@JAWAKA_DIR="$(JAWAKA_DIR)" CATASTROPHE_DIR="$(CATASTROPHE_DIR)" \
 		LAUNCHER_SWITCHER_DIR="$(LAUNCHER_SWITCHER_DIR)" TOOLCHAIN_IMAGE="$(XYLEM_TOOLCHAIN_IMAGE)" \
 		LEAF_WORKSPACE_DIR="$(WORKSPACE_DIR)" PORTMASTER_XYLEM_DIR="$(PORTMASTER_XYLEM_DIR)" \
+		DSPERATE_PAK_DIR="$(DSPERATE_PAK_DIR)" YABADABADOO_PAK_DIR="$(YABADABADOO_PAK_DIR)" \
 		sh xylem/stage-xylem.sh \
 		--platform "$(XYLEM_PLATFORM)" $(XYLEM_STAGE_FLAGS) "$(XYLEM_HOST)"
 
@@ -211,6 +210,7 @@ xylem-zip:
 		LAUNCHER_SWITCHER_DIR="$(LAUNCHER_SWITCHER_DIR)" TOOLCHAIN_IMAGE="$(XYLEM_TOOLCHAIN_IMAGE)" \
 		LEAF_WORKSPACE_DIR="$(WORKSPACE_DIR)" LEAF_RELEASE_VERSION="$(LEAF_RELEASE_VERSION)" \
 		PORTMASTER_XYLEM_DIR="$(PORTMASTER_XYLEM_DIR)" \
+		DSPERATE_PAK_DIR="$(DSPERATE_PAK_DIR)" YABADABADOO_PAK_DIR="$(YABADABADOO_PAK_DIR)" \
 		sh xylem/make-xylem-zip.sh --platform "$(XYLEM_PLATFORM)" $(XYLEM_ZIP_FLAGS)
 
 adb-enable-marker:
