@@ -73,6 +73,14 @@ clone_repo() {
 
     dest="$WORKSPACE_DIR/$repo"
     if [ -d "$dest/.git" ]; then
+        branch="$(branch_for "$repo")"
+        if [ -n "$branch" ]; then
+            current="$(git -C "$dest" symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
+            if [ "$current" != "$branch" ]; then
+                echo "warn    $repo (present, on ${current:-detached HEAD}; release/0.14 expects $branch)" >&2
+                return 0
+            fi
+        fi
         echo "ok      $repo (present)"
         return 0
     fi
