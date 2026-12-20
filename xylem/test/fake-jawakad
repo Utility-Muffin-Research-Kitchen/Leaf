@@ -48,6 +48,6 @@ case "$step" in
         : >"$fx/running"
         while :; do sleep 1 & wait $!; done
         ;;
-    exit-to-stock) : >"$UMRK_EXIT_TO_STOCK_SENTINEL"; clean_exit; exit 0 ;;
+    stop) : >"${UMRK_CLEAN_EXIT_SENTINEL%/*}/stop"; clean_exit; exit 0 ;;
     *) echo "fake-jawakad: no step '$step'" >>"$fx/events"; exit 2 ;;
 esac

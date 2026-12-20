@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Audit MLP1 release payload manifests for the RK3566/A55 build contract."""
+"""Audit Leaf xylem payload manifests for the board build-flag contract."""
 
 from __future__ import annotations
 
@@ -11,11 +11,20 @@ from pathlib import Path
 from typing import Any
 
 
-EXPECTED_PLATFORM = "mlp1"
-EXPECTED_SOC = "rk3566"
-EXPECTED_CPU = "cortex-a55"
-EXPECTED_CPU_FLAG = "-mcpu=cortex-a55"
-EXPECTED_TUNE_FLAG = "-mtune=cortex-a55"
+PLATFORM_TARGETS: dict[str, dict[str, Any]] = {
+    "mlp1": {
+        "socs": ("rk3566",),
+        "cpu": "cortex-a55",
+        "cpu_flag": "-mcpu=cortex-a55",
+        "tune_flag": "-mtune=cortex-a55",
+    },
+    "rgdsplus": {
+        "socs": ("rk3568", "rk3566"),
+        "cpu": "cortex-a55",
+        "cpu_flag": "-mcpu=cortex-a55",
+        "tune_flag": "-mtune=cortex-a55",
+    },
+}
 KNOWN_PROFILES = {"release", "size", "perf", "debug"}
 
 
@@ -26,6 +35,7 @@ class ManifestSpec:
     kind: str = "binary"
     required: bool = True
     allow_missing_flags: bool = False
+    shared_mlp1: bool = False
 
 
 @dataclass(frozen=True)
@@ -43,25 +53,32 @@ class Finding:
     message: str
 
 
-SPECS = [
-    ManifestSpec("Jawaka launcher", "platforms/mlp1/launcher/build-manifest.json"),
-    ManifestSpec("RetroArch", "platforms/mlp1/bin/retroarch.build-manifest.json"),
-    ManifestSpec("libretro cores", "platforms/mlp1/cores/build-report.json", kind="cores", allow_missing_flags=True),
-    ManifestSpec("PPSSPP", "platforms/mlp1/emulators/ppsspp/manifest.json"),
-    ManifestSpec("Mupen64Plus", "platforms/mlp1/emulators/mupen64plus/manifest.json"),
-    ManifestSpec("SSH server", "Apps/mlp1/SSHServer.pak/build-manifest.json"),
-    ManifestSpec("Thing-File", "Apps/mlp1/Thing-File.pak/build-manifest.json"),
-    ManifestSpec("CentralScrutinizer", "Apps/mlp1/CentralScrutinizer.pak/build-manifest.json"),
-    ManifestSpec("Fugazi", "Apps/mlp1/Fugazi.pak/build-manifest.json"),
-    ManifestSpec("Joe's Calibrage", "Apps/mlp1/Joe's Calibrage.pak/build-manifest.json"),
-    ManifestSpec(
-        "RetroArch app pak",
-        "Apps/shared/RetroArch.pak/build-manifest.json",
-        kind="metadata",
-        required=False,
-        allow_missing_flags=True,
-    ),
-]
+def build_specs(platform: str) -> list[ManifestSpec]:
+    return [
+        ManifestSpec("Jawaka launcher", f"platforms/{platform}/launcher/build-manifest.json"),
+        ManifestSpec("RetroArch", f"platforms/{platform}/bin/retroarch.build-manifest.json", shared_mlp1=True),
+        ManifestSpec(
+            "libretro cores",
+            f"platforms/{platform}/cores/build-report.json",
+            kind="cores",
+            required=False,
+            allow_missing_flags=True,
+            shared_mlp1=True,
+        ),
+        ManifestSpec("PPSSPP", f"platforms/{platform}/emulators/ppsspp/manifest.json", shared_mlp1=True),
+        ManifestSpec("Mupen64Plus", f"platforms/{platform}/emulators/mupen64plus/manifest.json", shared_mlp1=True),
+        ManifestSpec("Thing-File", f"Apps/{platform}/Thing-File.pak/build-manifest.json"),
+        ManifestSpec("CentralScrutinizer", f"Apps/{platform}/CentralScrutinizer.pak/build-manifest.json"),
+        ManifestSpec("Fugazi", f"Apps/{platform}/Fugazi.pak/build-manifest.json"),
+        ManifestSpec("Joe's Calibrage", f"Apps/{platform}/Joe's Calibrage.pak/build-manifest.json"),
+        ManifestSpec(
+            "RetroArch app pak",
+            "Apps/shared/RetroArch.pak/build-manifest.json",
+            kind="metadata",
+            required=False,
+            allow_missing_flags=True,
+        ),
+    ]
 
 
 def finding_level(strict: bool) -> str:
@@ -72,34 +89,34 @@ def add(findings: list[Finding], level: str, path: Path | str, message: str) -> 
     findings.append(Finding(level=level, path=str(path), message=message))
 
 
-def discover_audit_roots(path: Path) -> list[AuditRoot]:
+def discover_audit_roots(path: Path, platform: str) -> list[AuditRoot]:
     root = path.resolve()
-    release_root = root / "platforms" / EXPECTED_PLATFORM
-    payload_root = root / ".system" / "leaf" / "platforms" / EXPECTED_PLATFORM
+    release_root = root / "platforms" / platform
+    payload_root = root / ".system" / "leaf" / "platforms" / platform
     releases_root = root / ".system" / "leaf" / "releases"
-
-    if release_root.is_dir():
-        return [AuditRoot("release", root, release_root, root / "Apps")]
 
     if payload_root.is_dir():
         return [AuditRoot("payload", root, payload_root, root / "Apps")]
 
+    if release_root.is_dir():
+        return [AuditRoot("release", root, release_root, root / "Apps")]
+
     if releases_root.is_dir():
         roots: list[AuditRoot] = []
         for child in sorted(releases_root.iterdir()):
-            platform_dir = child / "platforms" / EXPECTED_PLATFORM
+            platform_dir = child / "platforms" / platform
             if platform_dir.is_dir():
                 roots.append(AuditRoot(child.name, child, platform_dir, child / "Apps"))
         return roots
 
-    if root.name == EXPECTED_PLATFORM and (root / "launcher").is_dir():
+    if root.name == platform and (root / "launcher").is_dir():
         return [AuditRoot("platform", root, root, None)]
 
     return []
 
 
-def manifest_path(audit_root: AuditRoot, spec: ManifestSpec) -> Path:
-    platform_prefix = f"platforms/{EXPECTED_PLATFORM}/"
+def manifest_path(audit_root: AuditRoot, spec: ManifestSpec, platform: str) -> Path:
+    platform_prefix = f"platforms/{platform}/"
     if spec.relpath.startswith(platform_prefix):
         return audit_root.platform_dir / spec.relpath[len(platform_prefix) :]
     if spec.relpath.startswith("Apps/") and audit_root.apps_dir is not None:
@@ -136,20 +153,21 @@ def exception_text(data: dict[str, Any]) -> str:
     return " ".join(parts)
 
 
-def check_equal(
+def check_allowed(
     findings: list[Finding],
     data: dict[str, Any],
     path: Path,
     field: str,
-    expected: str,
+    allowed: tuple[str, ...],
     strict: bool,
 ) -> None:
     value = data.get(field)
+    expected_text = allowed[0] if len(allowed) == 1 else " or ".join(allowed)
     if value is None or value == "":
-        add(findings, finding_level(strict), path, f"missing {field}={expected}")
+        add(findings, finding_level(strict), path, f"missing {field}={expected_text}")
         return
-    if value != expected:
-        add(findings, "error", path, f"{field} is {value!r}, expected {expected!r}")
+    if value not in allowed:
+        add(findings, "error", path, f"{field} is {value!r}, expected {expected_text!r}")
 
 
 def check_profile(findings: list[Finding], data: dict[str, Any], path: Path, strict: bool) -> None:
@@ -177,6 +195,7 @@ def check_flags(
     data: dict[str, Any],
     path: Path,
     spec: ManifestSpec,
+    target: dict[str, Any],
     strict: bool,
 ) -> None:
     flags = flag_text(data)
@@ -185,10 +204,12 @@ def check_flags(
             add(findings, finding_level(strict), path, "missing cflags/cxxflags/ldflags metadata")
         return
 
-    if EXPECTED_CPU_FLAG not in flags:
-        add(findings, finding_level(strict), path, f"flags do not include {EXPECTED_CPU_FLAG}")
-    if EXPECTED_TUNE_FLAG not in flags:
-        add(findings, finding_level(strict), path, f"flags do not include {EXPECTED_TUNE_FLAG}")
+    cpu_flag = target["cpu_flag"]
+    tune_flag = target["tune_flag"]
+    if cpu_flag not in flags:
+        add(findings, finding_level(strict), path, f"flags do not include {cpu_flag}")
+    if tune_flag not in flags:
+        add(findings, finding_level(strict), path, f"flags do not include {tune_flag}")
     if "-O0" in flags and data.get("build_profile") != "debug":
         add(findings, "warning", path, "non-debug build metadata contains -O0")
 
@@ -198,17 +219,28 @@ def check_binary_manifest(
     data: dict[str, Any],
     path: Path,
     spec: ManifestSpec,
+    platform: str,
+    target: dict[str, Any],
     strict: bool,
 ) -> None:
-    check_equal(findings, data, path, "platform", EXPECTED_PLATFORM, strict)
-    check_equal(findings, data, path, "target_soc", EXPECTED_SOC, strict)
-    check_equal(findings, data, path, "target_cpu", EXPECTED_CPU, strict)
+    allowed_platforms = (platform, "mlp1") if spec.shared_mlp1 and platform != "mlp1" else (platform,)
+    check_allowed(findings, data, path, "platform", allowed_platforms, strict)
+    check_allowed(findings, data, path, "target_soc", target["socs"], strict)
+    check_allowed(findings, data, path, "target_cpu", (target["cpu"],), strict)
     check_profile(findings, data, path, strict)
-    check_flags(findings, data, path, spec, strict)
+    check_flags(findings, data, path, spec, target, strict)
 
 
-def check_core_report(findings: list[Finding], data: dict[str, Any], path: Path, spec: ManifestSpec, strict: bool) -> None:
-    check_binary_manifest(findings, data, path, spec, strict)
+def check_core_report(
+    findings: list[Finding],
+    data: dict[str, Any],
+    path: Path,
+    spec: ManifestSpec,
+    platform: str,
+    target: dict[str, Any],
+    strict: bool,
+) -> None:
+    check_binary_manifest(findings, data, path, spec, platform, target, strict)
     rows = data.get("cores")
     if not isinstance(rows, list):
         add(findings, finding_level(strict), path, "core report missing cores list")
@@ -237,31 +269,32 @@ def check_core_report(findings: list[Finding], data: dict[str, Any], path: Path,
         add(findings, finding_level(strict), path, "built cores missing tuning status: " + " ".join(missing_tuning[:12]))
 
 
-def audit_one_root(audit_root: AuditRoot, strict: bool) -> list[Finding]:
+def audit_one_root(audit_root: AuditRoot, platform: str, strict: bool) -> list[Finding]:
     findings: list[Finding] = []
+    target = PLATFORM_TARGETS[platform]
     if not audit_root.platform_dir.is_dir():
-        add(findings, "error", audit_root.platform_dir, "missing MLP1 platform directory")
+        add(findings, "error", audit_root.platform_dir, f"missing {platform} platform directory")
         return findings
 
-    for spec in SPECS:
-        path = manifest_path(audit_root, spec)
+    for spec in build_specs(platform):
+        path = manifest_path(audit_root, spec, platform)
         data = load_json(path, findings, spec, strict)
         if data is None:
             continue
         if spec.kind == "metadata":
             continue
         if spec.kind == "cores":
-            check_core_report(findings, data, path, spec, strict)
+            check_core_report(findings, data, path, spec, platform, target, strict)
         else:
-            check_binary_manifest(findings, data, path, spec, strict)
+            check_binary_manifest(findings, data, path, spec, platform, target, strict)
 
     return findings
 
 
-def render_text(all_findings: dict[str, list[Finding]]) -> None:
+def render_text(platform: str, all_findings: dict[str, list[Finding]]) -> None:
     total_errors = sum(1 for findings in all_findings.values() for item in findings if item.level == "error")
     total_warnings = sum(1 for findings in all_findings.values() for item in findings if item.level == "warning")
-    print(f"MLP1 tuning audit: {total_errors} error(s), {total_warnings} warning(s)")
+    print(f"{platform} tuning audit: {total_errors} error(s), {total_warnings} warning(s)")
     for label, findings in all_findings.items():
         print(f"[{label}]")
         if not findings:
@@ -271,8 +304,9 @@ def render_text(all_findings: dict[str, list[Finding]]) -> None:
             print(f"  {item.level}: {item.path}: {item.message}")
 
 
-def render_json(all_findings: dict[str, list[Finding]]) -> None:
+def render_json(platform: str, all_findings: dict[str, list[Finding]]) -> None:
     payload = {
+        "platform": platform,
         "errors": sum(1 for findings in all_findings.values() for item in findings if item.level == "error"),
         "warnings": sum(1 for findings in all_findings.values() for item in findings if item.level == "warning"),
         "roots": {
@@ -285,25 +319,34 @@ def render_json(all_findings: dict[str, list[Finding]]) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("root", type=Path, help="Leaf release root, install stage, payload root, or platform root")
+    parser.add_argument("root", type=Path, help="Leaf payload root, release root, or platform root")
+    parser.add_argument(
+        "--platform",
+        default="mlp1",
+        choices=tuple(sorted(PLATFORM_TARGETS)),
+        help="target board platform id (default: mlp1)",
+    )
     parser.add_argument("--strict", action="store_true", help="treat missing migrated metadata as errors")
     parser.add_argument("--json", action="store_true", help="write machine-readable findings")
     args = parser.parse_args()
 
-    roots = discover_audit_roots(args.root)
+    roots = discover_audit_roots(args.root, args.platform)
     if not roots:
-        print(f"error: could not find an MLP1 Leaf release or payload under {args.root}", file=sys.stderr)
+        print(
+            f"error: could not find a {args.platform} Leaf release or payload under {args.root}",
+            file=sys.stderr,
+        )
         return 2
 
     all_findings = {
-        audit_root.label: audit_one_root(audit_root, args.strict)
+        audit_root.label: audit_one_root(audit_root, args.platform, args.strict)
         for audit_root in roots
     }
 
     if args.json:
-        render_json(all_findings)
+        render_json(args.platform, all_findings)
     else:
-        render_text(all_findings)
+        render_text(args.platform, all_findings)
 
     has_errors = any(item.level == "error" for findings in all_findings.values() for item in findings)
     return 1 if has_errors else 0
