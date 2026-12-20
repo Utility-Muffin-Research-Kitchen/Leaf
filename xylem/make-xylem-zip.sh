@@ -26,7 +26,9 @@
 # needs a newer xylem. LEAF_MIN_XYLEM_VERSION overrides it for one build;
 # an empty file writes no min_xylem_version, which any xylem takes.
 #
-# Out: build/release/xylem/Leaf-VERSION-xylem-PLATFORM.zip and SHA256SUMS.
+# Out: build/release/xylem/Leaf-VERSION-xylem-PLATFORM.zip, SHA256SUMS, and
+# (for release versions without '+') leaf-xylem-update.json and
+# leaf-update.json.
 # VERSION is LEAF_RELEASE_VERSION, else the newest Leaf release this commit
 # contains (its v X.Y.Z tag) with the date and commit after it:
 # 0.14.0+xylem.20261210.gabc1234. It must start with X.Y.Z either way: the
@@ -120,7 +122,8 @@ TOOLCHAIN_IMAGE=$TOOLCHAIN_IMAGE sh "$leaf/xylem/stage-xylem.sh" --assemble-only
 } > "$pkg/$release"
 
 mkdir -p "$out"
-rm -f "$zip"
+# The manifests too: they may name the zip that goes, or another release's
+rm -f "$zip" "$out/leaf-xylem-update.json" "$out/leaf-update.json"
 say "zipping $pkg"
 # The release first, so the installer finds it at the start of the zip; no
 # extra attributes (-X); never macOS's metadata files
@@ -179,5 +182,11 @@ EOF
 (cd "$out" && if command -v sha256sum > /dev/null; then sha256sum "${zip##*/}"; else shasum -a 256 "${zip##*/}"; fi) > "$out/SHA256SUMS.tmp"
 grep -v " ${zip##*/}\$" "$out/SHA256SUMS" 2> /dev/null >> "$out/SHA256SUMS.tmp" || true
 mv "$out/SHA256SUMS.tmp" "$out/SHA256SUMS"
+# What the in-app updater looks for on a release, over every board's zip of
+# this version so far. A lab version (with a +) is no release and gets none.
+case $version in
+*+*) ;;
+*) python3 -I "$leaf/xylem/update-json.py" "$out" "$version" ;;
+esac
 say "wrote $zip ($(($(wc -c < "$zip") / 1048576)) MiB)"
 say "copy it to the LEAF drive and restart the unit"
