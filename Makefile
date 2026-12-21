@@ -8,7 +8,7 @@ SHELL := /bin/bash
 include stage/common.mk
 
 .DEFAULT_GOAL := help
-.PHONY: help bootstrap doctor status status-internal policy-tests pakrat-local-feed-test shader-bundle-release-policy-test shader-coverage-policy-test shader-global-scope-policy-test input-roster-policy-test log-safety-policy-test test-retroarch-metadata-contract xylem-session-test xylem-stage xylem-zip xylem-update-json
+.PHONY: help bootstrap doctor status status-internal policy-tests pakrat-local-feed-test shader-bundle-release-policy-test shader-coverage-policy-test shader-global-scope-policy-test input-roster-policy-test log-safety-policy-test test-retroarch-metadata-contract xylem-session-test xylem-stage xylem-zip xylem-update-json xylem-source-archives
 
 help:
 	@echo "Leaf workspace commands (WORKSPACE_DIR=$(WORKSPACE_DIR)):"
@@ -32,6 +32,8 @@ help:
 	@echo "    Add --portmaster to XYLEM_STAGE_FLAGS to stage a prebuilt PortMaster.pak (xylem-zip refuses it)"
 	@echo "  make xylem-update-json LEAF_RELEASE_VERSION=X.Y.Z"
 	@echo "                                            write and check leaf-xylem-update.json and leaf-update.json for all boards"
+	@echo "  make xylem-source-archives [LEAF_RELEASE_VERSION=...]"
+	@echo "                                            collect the GPL corresponding-source archives for a xylem release"
 
 bootstrap:
 	@LEAF_WORKSPACE_DIR="$(WORKSPACE_DIR)" scripts/bootstrap.sh $(REQUIRED_REPOS) --optional $(OPTIONAL_PRIVATE_REPOS) $(OPTIONAL_EXAMPLE_REPOS)
@@ -139,3 +141,12 @@ xylem-zip:
 xylem-update-json:
 	@test -n "$(LEAF_RELEASE_VERSION)" || { echo "usage: make xylem-update-json LEAF_RELEASE_VERSION=X.Y.Z" >&2; exit 1; }
 	@python3 -I xylem/update-json.py build/release/xylem "$(LEAF_RELEASE_VERSION)" --require mlp1 --require rgdsplus
+
+xylem-source-archives:
+	@JAWAKA_DIR="$(JAWAKA_DIR)" CATASTROPHE_DIR="$(CATASTROPHE_DIR)" \
+		TOOLCHAIN_IMAGE="$(TOOLCHAIN_IMAGE)" \
+		LEAF_WORKSPACE_DIR="$(WORKSPACE_DIR)" LEAF_RELEASE_VERSION="$(LEAF_RELEASE_VERSION)" \
+		PORTMASTER_XYLEM_DIR="$(PORTMASTER_XYLEM_DIR)" \
+		DSPERATE_PAK_DIR="$(DSPERATE_PAK_DIR)" YABADABADOO_PAK_DIR="$(YABADABADOO_PAK_DIR)" \
+		CORES_SPRUCE_DIR="$(CORES_SPRUCE_DIR)" \
+		sh xylem/make-source-archives.sh $(XYLEM_SOURCE_ARCHIVES_FLAGS)

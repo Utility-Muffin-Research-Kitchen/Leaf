@@ -766,6 +766,114 @@ EOF
         sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --games --cores flycastrophe >"$fx/ra-ffmpeg.log" 2>&1
     check "stage-xylem refuses RetroArch linked against libavcodec" [ "$?" -ne 0 ]
     check "names libavcodec in refusal" has "$fx/ra-ffmpeg.log" 'libavcodec'
+
+    current="source-archives"
+    sfx="$BASE/source-archives"
+    sleaf="$sfx/leaf"
+    sout="$sfx/out"
+    ds_repo="$sfx/DSperate-pak"
+    yb_repo="$sfx/Yabadabadoo-pak"
+    cs_repo="$sfx/Cores-spruce"
+    mkdir -p "$sleaf/xylem" "$sout" "$ds_repo" "$yb_repo" "$cs_repo/scripts"
+    cp "$xylem/make-xylem-zip.sh" "$xylem/make-source-archives.sh" "$sleaf/xylem/"
+    cat >"$sfx/write-tar.py" <<'EOF'
+import io, os, sys, tarfile
+
+out, top, payload = sys.argv[1], sys.argv[2], sys.argv[3]
+add_git = len(sys.argv) > 4 and sys.argv[4] == "1"
+os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+with tarfile.open(out, "w:gz") as tf:
+    data = (payload + "\n").encode("utf-8")
+    info = tarfile.TarInfo(f"{top}/README.txt")
+    info.size = len(data)
+    info.mtime = 0
+    tf.addfile(info, io.BytesIO(data))
+    if add_git:
+        gdata = b"ref: refs/heads/main\n"
+        ginfo = tarfile.TarInfo(f"{top}/.git/HEAD")
+        ginfo.size = len(gdata)
+        ginfo.mtime = 0
+        tf.addfile(ginfo, io.BytesIO(gdata))
+EOF
+    printf 'dist-source:\n\tpython3 "$(FAKE_TAR_HELPER)" build/dist/dsperate-corresponding-source.tar.gz dsperate "$${FAKE_ARCHIVE_PAYLOAD:-v1}" "$${FAKE_GIT_DSPERATE:-0}"\n' >"$ds_repo/Makefile"
+    printf 'tracked\n' >"$ds_repo/tracked.txt"
+    printf 'dist-source:\n\tpython3 "$(FAKE_TAR_HELPER)" build/dist/yabadabadoo-pak-source.tar.gz yabadabadoo "$${FAKE_ARCHIVE_PAYLOAD:-v1}" "$${FAKE_GIT_YABADABADOO:-0}"\n' >"$yb_repo/Makefile"
+    cat >"$cs_repo/scripts/mlp1-flycastrophe-source.sh" <<'EOF'
+#!/bin/sh
+set -eu
+python3 "${FAKE_TAR_HELPER:?}" "$1" flycastrophe "${FAKE_ARCHIVE_PAYLOAD:-v1}" "${FAKE_GIT_FLYCASTROPHE:-0}"
+EOF
+    chmod 755 "$cs_repo/scripts/mlp1-flycastrophe-source.sh"
+    sgit() {
+        _repo="$1"
+        shift
+        git -C "$_repo" -c user.name=test -c user.email=test@example.invalid "$@"
+    }
+    for _r in "$ds_repo" "$yb_repo" "$cs_repo"; do
+        sgit "$_r" init -q
+        sgit "$_r" remote add origin "https://example.invalid/${_r##*/}.git"
+        sgit "$_r" add .
+        sgit "$_r" commit -qm "fixture"
+    done
+    ds_commit=$(sgit "$ds_repo" rev-parse HEAD)
+    yb_commit=$(sgit "$yb_repo" rev-parse HEAD)
+    cs_commit=$(sgit "$cs_repo" rev-parse HEAD)
+    # Untracked files in a checkout are allowed.
+    printf 'scratch\n' >"$ds_repo/untracked.tmp"
+
+    foreign_line="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  Leaf-0.15.0-xylem-mlp1.zip"
+    printf '%s\n' "$foreign_line" >"$sout/SHA256SUMS"
+    FAKE_TAR_HELPER="$sfx/write-tar.py" FAKE_ARCHIVE_PAYLOAD=run1 \
+        LEAF_RELEASE_VERSION=0.15.0 \
+        DSPERATE_PAK_DIR="$ds_repo" YABADABADOO_PAK_DIR="$yb_repo" CORES_SPRUCE_DIR="$cs_repo" \
+        sh "$sleaf/xylem/make-source-archives.sh" --out "$sout" >"$sfx/run1.log" 2>&1
+    check "collects all three source archives" [ "$?" -eq 0 ]
+    check "writes DSperate archive with release version" [ -f "$sout/Leaf-0.15.0-source-dsperate.tar.gz" ]
+    check "writes Yabadabadoo archive with release version" [ -f "$sout/Leaf-0.15.0-source-yabadabadoo.tar.gz" ]
+    check "writes Flycastrophe archive with release version" [ -f "$sout/Leaf-0.15.0-source-flycastrophe.tar.gz" ]
+    check "writes Leaf-VERSION-SOURCES.txt" [ -f "$sout/Leaf-0.15.0-SOURCES.txt" ]
+    check "SOURCES.txt records DSperate license and commit" \
+        sh -c 'grep -q "GPL-3.0-or-later" "$1" && grep -q "$2" "$1"' sh "$sout/Leaf-0.15.0-SOURCES.txt" "$ds_commit"
+    check "SOURCES.txt records Yabadabadoo license and commit" \
+        sh -c 'grep -q "GPL-2.0-or-later" "$1" && grep -q "$2" "$1"' sh "$sout/Leaf-0.15.0-SOURCES.txt" "$yb_commit"
+    check "SOURCES.txt records Flycastrophe license and commit" \
+        sh -c 'grep -q "GPL-2.0-only" "$1" && grep -q "$2" "$1"' sh "$sout/Leaf-0.15.0-SOURCES.txt" "$cs_commit"
+    check "SHA256SUMS keeps foreign lines" has "$sout/SHA256SUMS" "^$foreign_line\$"
+    check "SHA256SUMS lists all three archives plus the foreign line" \
+        same "$(wc -l <"$sout/SHA256SUMS" | tr -d ' ')" 4
+    ds_sha1=$(sha256sum "$sout/Leaf-0.15.0-source-dsperate.tar.gz" | awk '{print $1}')
+    check "SHA256SUMS records run 1 DSperate digest" has "$sout/SHA256SUMS" "^$ds_sha1  Leaf-0.15.0-source-dsperate\\.tar\\.gz\$"
+
+    FAKE_TAR_HELPER="$sfx/write-tar.py" FAKE_ARCHIVE_PAYLOAD=run2 \
+        LEAF_RELEASE_VERSION=0.15.0 \
+        DSPERATE_PAK_DIR="$ds_repo" YABADABADOO_PAK_DIR="$yb_repo" CORES_SPRUCE_DIR="$cs_repo" \
+        sh "$sleaf/xylem/make-source-archives.sh" --out "$sout" >"$sfx/run2.log" 2>&1
+    check "second run succeeds with untracked dist outputs present" [ "$?" -eq 0 ]
+    ds_sha2=$(sha256sum "$sout/Leaf-0.15.0-source-dsperate.tar.gz" | awk '{print $1}')
+    check "second run writes updated archive content" [ "$ds_sha1" != "$ds_sha2" ]
+    check "second run keeps foreign SHA256SUMS line" has "$sout/SHA256SUMS" "^$foreign_line\$"
+    check "second run replaces its own SHA256SUMS lines without duplicates" \
+        same "$(wc -l <"$sout/SHA256SUMS" | tr -d ' ')" 4
+    check "second run updates DSperate digest in SHA256SUMS" has "$sout/SHA256SUMS" "^$ds_sha2  Leaf-0.15.0-source-dsperate\\.tar\\.gz\$"
+    check "second run drops the stale DSperate digest" lacks "$sout/SHA256SUMS" "$ds_sha1"
+
+    printf 'dirty\n' >>"$ds_repo/tracked.txt"
+    FAKE_TAR_HELPER="$sfx/write-tar.py" FAKE_ARCHIVE_PAYLOAD=run3 \
+        LEAF_RELEASE_VERSION=0.15.0 \
+        DSPERATE_PAK_DIR="$ds_repo" YABADABADOO_PAK_DIR="$yb_repo" CORES_SPRUCE_DIR="$cs_repo" \
+        sh "$sleaf/xylem/make-source-archives.sh" --out "$sfx/out-dirty" >"$sfx/dirty.log" 2>&1
+    check "refuses a repository with a tracked change" [ "$?" -ne 0 ]
+    check "reports tracked changes in the dirty repo" has "$sfx/dirty.log" 'tracked git changes'
+    check "writes no archive when a repo is dirty" [ ! -e "$sfx/out-dirty/Leaf-0.15.0-source-dsperate.tar.gz" ]
+    sgit "$ds_repo" checkout -- tracked.txt
+
+    FAKE_TAR_HELPER="$sfx/write-tar.py" FAKE_ARCHIVE_PAYLOAD=run4 FAKE_GIT_FLYCASTROPHE=1 \
+        LEAF_RELEASE_VERSION=0.15.0 \
+        DSPERATE_PAK_DIR="$ds_repo" YABADABADOO_PAK_DIR="$yb_repo" CORES_SPRUCE_DIR="$cs_repo" \
+        sh "$sleaf/xylem/make-source-archives.sh" --out "$sfx/out-git" >"$sfx/git.log" 2>&1
+    check "refuses an archive containing a .git entry" [ "$?" -ne 0 ]
+    check "explains the .git rejection" has "$sfx/git.log" '\.git'
+    check "writes no archive when one contains .git" [ ! -e "$sfx/out-git/Leaf-0.15.0-source-flycastrophe.tar.gz" ]
 }
 
 if [ "${1:-}" = ports ]; then
