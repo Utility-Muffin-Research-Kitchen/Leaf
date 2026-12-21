@@ -62,6 +62,9 @@
 #                                                 assets (retroarch-builds)
 #   emulators/ppsspp                              PPSSPP-spruce's package
 #
+# and RetroArch's own menu as an app, Apps/shared/RetroArch.pak, which
+# retroarch-builds packages (make package-platform PLATFORM=PLATFORM).
+#
 # and with --emulators, the emulators named (mupen64plus, flycast, dsperate,
 # fun-drastic, yabasanshiro, yabadabadoo, or all of them): each standalone at
 # .system/leaf/platforms/PLATFORM/emulators/NAME (MLP1_<NAME>_PACKAGE), and
@@ -161,6 +164,7 @@ CORES_SPRUCE_DIR=${CORES_SPRUCE_DIR:-$workspace/Cores-spruce}
 PPSSPP_SPRUCE_DIR=${PPSSPP_SPRUCE_DIR:-$workspace/PPSSPP-spruce}
 PPSSPP_PACKAGE=${PPSSPP_PACKAGE:-$PPSSPP_SPRUCE_DIR/output/mlp1/ppsspp}
 RA_OUT=$RETROARCH_BUILDS_DIR/output/mlp1
+RA_APP=$RETROARCH_BUILDS_DIR/build/package/RetroArch.pak
 CORES_OUT=$CORES_SPRUCE_DIR/output/mlp1
 CORES=${CORES:-snes9x pcsx_rearmed}
 # --bundled and --portmaster
@@ -405,6 +409,13 @@ printf '\nassets_directory = "%s"\n' "$CARD/.system/leaf/platforms/$PLATFORM/ass
 # ── Games ───────────────────────────────────────────────────────────────────
 if [ "$games" = 1 ]; then
 	[ -f "$RA_OUT/bin/retroarch" ] || die "no RetroArch in $RA_OUT (build it in retroarch-builds first)"
+	[ -f "$RA_APP/pak.json" ] && [ -f "$RA_APP/launch.sh" ] ||
+		die "no RetroArch.pak at $RA_APP (make -C $RETROARCH_BUILDS_DIR package-platform PLATFORM=$PLATFORM)"
+	# One from before xylem takes every card at /mnt/sdcard for an MLP1's
+	grep -q '/etc/xylem/board' "$RA_APP/launch.sh" ||
+		die "RetroArch.pak at $RA_APP is an old build that takes every board for an MLP1: package it again"
+	mkdir -p "$pkg/Apps/shared"
+	cp -Rf "$RA_APP" "$pkg/Apps/shared/"
 	python3 "$leaf/scripts/validate-mlp1-retroarch-build.py" \
 		--binary "$RA_OUT/bin/retroarch" --manifest "$RA_OUT/build-manifest.json" \
 		--expected-patch-set "$(grep -v '^#' "$leaf/config/mlp1-retroarch-patch-set.txt" | grep -v '^$' | head -1)" \
@@ -558,6 +569,7 @@ done
 for f in "$pkg/Apps/$PLATFORM"/*.pak; do
 	[ ! -d "$f" ] || stale="$stale '$(printf '%s' "Apps/$PLATFORM/${f##*/}" | sed "s/'/'\\\\''/g")'"
 done
+[ ! -d "$pkg/Apps/shared/RetroArch.pak" ] || stale="$stale Apps/shared/RetroArch.pak"
 say "copying to $host:$CARD"
 t0=$(date +%s)
 # Owned by root, as everything on the card is (exFAT keeps no owners), and

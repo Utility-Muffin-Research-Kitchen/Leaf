@@ -343,6 +343,11 @@ with zipfile.ZipFile(path) as z:
             if full not in names:
                 bad.append(f"missing {full}")
 
+    if games_flag == "1":
+        for full in ("Apps/shared/RetroArch.pak/launch.sh", "Apps/shared/RetroArch.pak/pak.json"):
+            if full not in names:
+                bad.append(f"missing {full}")
+
     cores_json_entry = f"{platform_prefix}defaults/cores.json"
     if (games_flag == "1" or emulators_arg) and cores_md_entry in names and cores_json_entry in names:
         cores_doc = json.loads(z.read(cores_json_entry).decode("utf-8"))

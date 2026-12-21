@@ -180,11 +180,11 @@ leaf_app_policy() {
             ;;
         retroarch-builds)
             package_target="package-platform"
-            package_platform="mlp1"
+            package_platform="$target_platform"
             package_dir="$workspace_dir/retroarch-builds/build/package/RetroArch.pak"
             package_name="RetroArch.pak"
             destination_platform="shared"
-            supported_devices="mlp1"
+            supported_devices="mlp1 rgdsplus"
             distribution="release"
             ;;
         *)
