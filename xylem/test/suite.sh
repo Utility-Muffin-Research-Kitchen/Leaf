@@ -546,6 +546,14 @@ EOF
     printf 'ELF retroarch\n' >"$z_ra/output/mlp1/bin/retroarch"
     printf 'ELF sdl2\n' >"$z_ra/output/mlp1/lib/retroarch/libSDL2-2.0.so.0"
     printf '#!/bin/sh\nexit 0\n' >"$z_ra/build-mlp1.sh"
+    z_ra_app="$z_ra/build/package/RetroArch.pak"
+    write_ra_app() {
+        mkdir -p "$z_ra_app"
+        printf '{"name":"RetroArch","platform":"shared"}\n' >"$z_ra_app/pak.json"
+        printf '#!/bin/sh\ncat /etc/xylem/board\n' >"$z_ra_app/launch.sh"
+        chmod 755 "$z_ra_app/launch.sh"
+    }
+    write_ra_app
     printf 'icon\n' >"$z_ra/output/mlp1/assets/ozone/icon.png"
     cat >"$z_ra/scripts/mlp1_shader_bundle.py" <<'EOF'
 #!/usr/bin/env python3
@@ -759,11 +767,26 @@ EOF
     check "prints build-flag warnings" has "$fx/zip-flags-warn.log" 'warning:.*missing build_profile'
     write_board_manifests mlp1
 
+    # stage-xylem.sh refuses --games without a xylem RetroArch.pak.
+    stage_games() {
+        RETROARCH_BUILDS_DIR="$z_ra" CORES_SPRUCE_DIR="$z_cores" PPSSPP_PACKAGE="$z_ppsspp" \
+            sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --games --cores flycastrophe
+    }
+    rm -r "$z_ra_app"
+    stage_games >"$fx/ra-app-missing.log" 2>&1
+    check "stage-xylem refuses a missing RetroArch.pak" [ "$?" -ne 0 ]
+    check "names the missing RetroArch.pak" has "$fx/ra-app-missing.log" 'no RetroArch.pak at'
+    write_ra_app
+    printf '#!/bin/sh\nexit 0\n' >"$z_ra_app/launch.sh"
+    stage_games >"$fx/ra-app-old.log" 2>&1
+    check "stage-xylem refuses a RetroArch.pak from before xylem" [ "$?" -ne 0 ]
+    check "names the old RetroArch.pak" has "$fx/ra-app-old.log" 'is an old build'
+    write_ra_app
+
     # RetroArch linked against libavcodec is refused by stage-xylem.sh.
     printf 'ELF retroarch libavcodec.so.60\n' >"$z_ra/output/mlp1/bin/retroarch"
     write_ra_manifest
-    RETROARCH_BUILDS_DIR="$z_ra" CORES_SPRUCE_DIR="$z_cores" PPSSPP_PACKAGE="$z_ppsspp" \
-        sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build --games --cores flycastrophe >"$fx/ra-ffmpeg.log" 2>&1
+    stage_games >"$fx/ra-ffmpeg.log" 2>&1
     check "stage-xylem refuses RetroArch linked against libavcodec" [ "$?" -ne 0 ]
     check "names libavcodec in refusal" has "$fx/ra-ffmpeg.log" 'libavcodec'
 
