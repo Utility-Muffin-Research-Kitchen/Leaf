@@ -67,4 +67,11 @@
 # in-game Menu tap, so Menu killed those games. The patch answers with the
 # core's library name instead; upstream fixed it after v1.22.2.
 #
-portrait-rotation,command-menu,jawaka-load-content,controller-bindings,record-scale-clamp,record-indicator,wayland-swap-interval,sdl-gl-attributes,hotkey-poll-block,get-status-system-id
+# rcheevos-long-chains: RetroArch parses a game's achievements on its main thread
+# at game start, and the rcheevos 12.1.0 in v1.22.2 walked whole AddAddress and
+# AddSource chains each time it checked whether a memory read already existed. A
+# set with long chains froze the game for seconds (BananaLinux measured about 26 s
+# on an RG DS Plus). The patch backports upstream's fix from rcheevos 12.2.0; drop
+# it once RetroArch bundles that or newer.
+#
+portrait-rotation,command-menu,jawaka-load-content,controller-bindings,record-scale-clamp,record-indicator,wayland-swap-interval,sdl-gl-attributes,hotkey-poll-block,get-status-system-id,rcheevos-long-chains
