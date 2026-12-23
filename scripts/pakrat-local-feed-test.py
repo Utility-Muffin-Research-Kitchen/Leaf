@@ -462,13 +462,41 @@ class LocalFeedTest(unittest.TestCase):
         self.run_feed([app])
         self.assertEqual(self.catalog()["apps"][0]["packages"], entry["packages"])
 
-    def test_board_and_its_xylem_platform_are_exclusive(self) -> None:
+    def test_xylem_packages_share_the_entry_with_their_own_floor(self) -> None:
         app = self.write_app(
             "Both", "org.example.both", "Both.pak", "Both.mlp1.pak.zip"
         )
+        self.run_feed([app])
+        # Stock's next version asks for a newer Leaf, so its floor stays
+        self.update_app(app, "2.0.0", "0.7.0", payload=b"both-new")
         self.add_package(app, "mlp1-xylem", "mlp1-xylem")
+        metadata_path = app / "pakrat.json"
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        xylem = metadata["leaf"]["packages"][1]
+        del xylem["min_leaf_version"]
+        metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+        runtime_path = app / xylem["package_dir"] / "pak.json"
+        runtime = json.loads(runtime_path.read_text(encoding="utf-8"))
+        del runtime["min_leaf_version"]
+        runtime_path.write_text(json.dumps(runtime), encoding="utf-8")
+        for _ in range(2):  # the second run reads the first one as history
+            self.run_feed([app])
+            (entry,) = self.catalog()["apps"]
+            self.assertEqual(entry["version"], "1.0.0")
+            self.assertEqual(
+                [
+                    (package["platform"], package["version"], len(package["versions"]))
+                    for package in entry["packages"]
+                ],
+                [("mlp1", "1.0.0", 2), ("mlp1-xylem", "2.0.0", 1)],
+            )
+        # Stock's own package is still held to the entry's version
+        storefront = self.output / "pakrat" / "v1" / "storefront.json"
+        catalog = json.loads(storefront.read_text(encoding="utf-8"))
+        catalog["apps"][0]["version"] = "2.0.0"
+        storefront.write_text(json.dumps(catalog), encoding="utf-8")
         result = self.run_feed([app], expected_ok=False)
-        self.assertIn("lists both mlp1 and mlp1-xylem", result.stderr)
+        self.assertIn("do not match the safe floor", result.stderr)
 
     def test_unknown_platform_only_is_rejected(self) -> None:
         app = self.write_app(
