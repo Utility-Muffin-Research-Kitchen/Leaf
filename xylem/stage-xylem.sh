@@ -48,6 +48,14 @@
 #                                                 cores and rewrites mlp1 ids to
 #                                                 PLATFORM
 #   .system/leaf/platforms/PLATFORM/licenses/     stage/licenses/
+#   .system/leaf/platforms/PLATFORM/bin/leaf-recorder  the game recorder, with
+#                                                 licenses/leaf-recorder/:
+#                                                 leaf-recorder's package
+#                                                 (LEAF_RECORDER_PACKAGE), the
+#                                                 one config/leaf-recorder.lock
+#                                                 pins. Left out when it isn't
+#                                                 built; then jawakad can't
+#                                                 record.
 #   Themes/                                       the bundled user themes
 #   Roms/ Images/ ... (empty)                     the public folders
 #
@@ -157,6 +165,13 @@ BINS="jawakad jawaka-launcher jawaka-menu jawaka-osd jawaka-platformctl jawaka-i
 [ "$LED_RING" = 0 ] || BINS="$BINS jawaka-ledd"
 # The program that draws on a second screen, only for a board that has one
 [ "${SECOND_SCREEN:-0}" = 0 ] || BINS="$BINS jawaka-second-screen"
+# The game recorder: the pinned build of the leaf-recorder checkout, or any other
+# package named with LEAF_RECORDER_PACKAGE (for trying a change; the zip refuses it)
+[ -f "$leaf/config/leaf-recorder.lock" ] || { echo "stage-xylem: missing $leaf/config/leaf-recorder.lock" >&2; exit 1; }
+# shellcheck disable=SC1091
+. "$leaf/config/leaf-recorder.lock"
+recorder_dir=${LEAF_RECORDER_DIR:-$workspace/leaf-recorder}
+recorder_zip=${LEAF_RECORDER_PACKAGE:-$recorder_dir/dist/leaf-recorder-$RECORDER_VERSION-$PLATFORM.zip}
 PUBLIC_DIRS="Roms Images Videos Apps BIOS Saves States Cheats Themes"
 # --games
 RETROARCH_BUILDS_DIR=${RETROARCH_BUILDS_DIR:-$workspace/retroarch-builds}
@@ -406,6 +421,50 @@ cp -Rf "$leaf/xylem/overlay/." "$platform_dir/"
 # Point RetroArch's default assets_directory at the staged payload assets.
 printf '\nassets_directory = "%s"\n' "$CARD/.system/leaf/platforms/$PLATFORM/assets" >> "$platform_dir/defaults/retroarch.cfg"
 
+# ── The game recorder ───────────────────────────────────────────────────────
+# Its licence files are in the package. FFmpeg is inside the program.
+if [ -f "$recorder_zip" ]; then
+	mkdir -p "$platform_dir/bin" "$platform_dir/licenses/leaf-recorder"
+	recorder_sha=$(python3 -I - "$recorder_zip" "$platform_dir" << 'EOF'
+import hashlib, sys, zipfile
+from pathlib import Path
+
+package, platform_dir = sys.argv[1], Path(sys.argv[2])
+licenses = platform_dir / "licenses" / "leaf-recorder"
+wanted = {
+    "leaf-recorder": platform_dir / "bin" / "leaf-recorder",
+    "LICENSE": licenses / "LICENSE",
+    "licenses/README.md": licenses / "README.md",
+    "licenses/FFmpeg-LGPL-2.1.txt": licenses / "FFmpeg-LGPL-2.1.txt",
+    "licenses/FFmpeg-configuration.txt": licenses / "FFmpeg-configuration.txt",
+    "licenses/versions.env": licenses / "versions.env",
+}
+with zipfile.ZipFile(package) as z:
+    # One folder at the top, named after the version and the board
+    files = {i.filename.split("/", 1)[-1]: i for i in z.infolist() if not i.is_dir()}
+    missing = [name for name in wanted if name not in files]
+    if missing:
+        sys.exit("it lacks " + ", ".join(missing))
+    for name, target in wanted.items():
+        target.write_bytes(z.read(files[name]))
+print(hashlib.sha256(wanted["leaf-recorder"].read_bytes()).hexdigest())
+EOF
+	) || die "can't use the recorder's package $recorder_zip"
+	chmod 755 "$platform_dir/bin/leaf-recorder"
+	if [ "$recorder_sha" = "$RECORDER_SHA256" ]; then
+		recorder="$RECORDER_VERSION $(echo "$RECORDER_COMMIT" | cut -c1-7)"
+	elif [ -n "${LEAF_RECORDER_PACKAGE:-}" ]; then
+		recorder="$recorder_zip"
+		say "the recorder in $recorder_zip isn't the one config/leaf-recorder.lock pins"
+	else
+		die "the recorder in $recorder_zip isn't the one config/leaf-recorder.lock pins: run make package at $RECORDER_COMMIT in $recorder_dir"
+	fi
+else
+	recorder=
+	[ -z "${LEAF_RECORDER_PACKAGE:-}" ] || die "no recorder package at $recorder_zip"
+	say "no recorder package at $recorder_zip: left out, so Leaf can't record games (make package in $recorder_dir)"
+fi
+
 # ── Games ───────────────────────────────────────────────────────────────────
 if [ "$games" = 1 ]; then
 	[ -f "$RA_OUT/bin/retroarch" ] || die "no RetroArch in $RA_OUT (build it in retroarch-builds first)"
@@ -535,6 +594,7 @@ validate_launch_policy "$platform_dir"
 		echo "cores: $(echo $CORES)"
 	fi
 	[ -z "$emulators" ] || echo "emulators: $(echo $emulators)"
+	[ -z "$recorder" ] || echo "leaf-recorder $recorder"
 } > "$launcher/README.txt"
 size=$(du -sk "$pkg" | cut -f1)
 files=$(find "$pkg" -type f | wc -l | tr -d ' ')
@@ -555,12 +615,13 @@ else
 fi
 # Replaced: the launcher, what this stages into the platform folder, and the
 # paks it stages. The rest of the card (saves, the library, user themes) stays
-# as it is, and so do cores, emulators and libraries this doesn't stage.
+# as it is, and so do cores, emulators, libraries and programs in bin/ this
+# doesn't stage.
 stale="$rel/launcher"
 for f in "$platform_dir"/*; do
 	case ${f##*/} in
 	cores|info) ;; # replaced file by file
-	emulators|lib) for g in "$f"/*; do stale="$stale $rel/${f##*/}/${g##*/}"; done ;;
+	bin|emulators|lib) for g in "$f"/*; do stale="$stale $rel/${f##*/}/${g##*/}"; done ;;
 	*) stale="$stale $rel/${f##*/}" ;;
 	esac
 done
@@ -599,6 +660,14 @@ elf_check_fn='check_elf() {
 		;;
 	esac
 }'
+if [ -n "$recorder" ]; then
+	bad=$(ssh_ "$elf_check_fn"'
+		cd "'"$CARD/$rel"'" && check_elf bin/leaf-recorder ""; true')
+	if [ -n "$bad" ]; then
+		say "the recorder won't start on $host's image:"
+		echo "$bad" | sed 's/^/  /'
+	fi
+fi
 if [ "$games" = 1 ]; then
 	# What the image's loader can't resolve, with the GPU driver this boot runs
 	bad=$(ssh_ "$elf_check_fn"'

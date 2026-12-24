@@ -37,7 +37,8 @@
 # Before zipping, the assembled payload is audited for Pak Rat ownership,
 # staged path cores, shader coverage and core payload integrity (with
 # --cores all), global shader scope compatibility (with --bundled), and board
-# build flags. The finished zip must use plain deflate with no zip64 (under
+# build flags. With --games it must hold the game recorder that
+# config/leaf-recorder.lock pins, with its licence files. The finished zip must use plain deflate with no zip64 (under
 # 65,535 entries and 4 GiB, for BusyBox unzip), and contain no user data roots,
 # Nintendo DS BIOS files, Python bytecode, or symlinks.
 #
@@ -267,10 +268,12 @@ say "zipping $pkg"
 	zip -q -X -r "$zip" . -x "$release" -x '*.DS_Store' -x '._*' -x '*/._*'
 )
 
-python3 - "$zip" "$release" "$PLATFORM" "$games" "$emulators" << 'EOF' || { rm -f "$zip"; die "refusing $zip"; }
-import json, re, stat, sys, zipfile
+recorder_sha=$(sed -n 's/^RECORDER_SHA256=//p' "$leaf/config/leaf-recorder.lock")
+[ -n "$recorder_sha" ] || { rm -f "$zip"; die "no RECORDER_SHA256 in config/leaf-recorder.lock"; }
+python3 - "$zip" "$release" "$PLATFORM" "$games" "$emulators" "$recorder_sha" << 'EOF' || { rm -f "$zip"; die "refusing $zip"; }
+import hashlib, json, re, stat, sys, zipfile
 
-path, release, platform, games_flag, emulators_arg = sys.argv[1:6]
+path, release, platform, games_flag, emulators_arg, recorder_sha = sys.argv[1:7]
 platform_prefix = f".system/leaf/platforms/{platform}/"
 bad = []
 with zipfile.ZipFile(path) as z:
@@ -345,6 +348,16 @@ with zipfile.ZipFile(path) as z:
 
     if games_flag == "1":
         for full in ("Apps/shared/RetroArch.pak/launch.sh", "Apps/shared/RetroArch.pak/pak.json"):
+            if full not in names:
+                bad.append(f"missing {full}")
+        recorder = f"{platform_prefix}bin/leaf-recorder"
+        if recorder not in names:
+            bad.append(f"missing {recorder}")
+        elif hashlib.sha256(z.read(recorder)).hexdigest() != recorder_sha:
+            bad.append(f"{recorder}: not the one config/leaf-recorder.lock pins")
+        for name in ("LICENSE", "README.md", "FFmpeg-LGPL-2.1.txt",
+                     "FFmpeg-configuration.txt", "versions.env"):
+            full = f"{platform_prefix}licenses/leaf-recorder/{name}"
             if full not in names:
                 bad.append(f"missing {full}")
 
