@@ -150,6 +150,29 @@ EOF
         "$CATASTROPHE_DIR/res/assets"
     cp -R "$xylem" "$leaf/"
     cp -R "$leaf_src/stage/licenses" "$leaf/stage/"
+    check "Leaf pins a game recorder" \
+        sh -c '. "$1" && [ ${#RECORDER_COMMIT} -eq 40 ] && [ ${#RECORDER_SHA256} -eq 64 ] && [ -n "$RECORDER_VERSION" ]' \
+        sh "$leaf_src/config/leaf-recorder.lock"
+    # A recorder package, and a lock that pins it
+    export LEAF_RECORDER_DIR="$fx/leaf-recorder"
+    write_recorder() { # BOARD PROGRAM [FILE LEFT OUT]
+        python3 - "$LEAF_RECORDER_DIR/dist/leaf-recorder-0.1.0-$1.zip" "leaf-recorder-0.1.0-$1" "$2" "${3:-}" <<'EOF'
+import os, sys, zipfile
+out, top, program, left_out = sys.argv[1:5]
+os.makedirs(os.path.dirname(out), exist_ok=True)
+with zipfile.ZipFile(out, "w") as z:
+    for name in ("leaf-recorder", "README.md", "LICENSE", "licenses/README.md",
+                 "licenses/FFmpeg-LGPL-2.1.txt", "licenses/FFmpeg-configuration.txt",
+                 "licenses/versions.env"):
+        if name != left_out:
+            z.writestr(f"{top}/{name}", program if name == "leaf-recorder" else name)
+EOF
+    }
+    printf 'RECORDER_VERSION=0.1.0\nRECORDER_COMMIT=%s\nRECORDER_SHA256=%s\n' \
+        0123456789abcdef0123456789abcdef01234567 \
+        "$(printf 'ELF recorder' | sha256sum | cut -d' ' -f1)" >"$leaf/config/leaf-recorder.lock"
+    write_recorder mlp1 'ELF recorder'
+    write_recorder rgdsplus 'ELF recorder'
     cp "$leaf_src/scripts/app-package-policy.sh" "$leaf_src/scripts/validate-input-roster-policy.py" "$leaf_src/scripts/validate-logsafe-wrappers.py" "$leaf/scripts/"
     for p in mlp1 rgdsplus; do
         for spec in \
@@ -197,6 +220,11 @@ EOF
         check "arcade names come from Leaf ($p)" [ -f "$staged_platform/defaults/arcade_names.txt" ]
         check "licenses come from Leaf ($p)" [ -f "$staged_platform/licenses/CORES.md" ]
         check "so does the manifest ($p)" [ -f "$staged_platform/manifest.json" ]
+        check "the recorder is staged and can run ($p)" [ -x "$staged_platform/bin/leaf-recorder" ]
+        check "with its licence files ($p)" \
+            sh -c 'for f in LICENSE README.md FFmpeg-LGPL-2.1.txt FFmpeg-configuration.txt versions.env; do [ -s "$1/$f" ] || exit 1; done' \
+            sh "$staged_platform/licenses/leaf-recorder"
+        check "the payload says which recorder it has ($p)" has "$staged_platform/launcher/README.txt" '^leaf-recorder 0.1.0 0123456$'
         check "manifest drops unbundled platform paks and keeps shared RetroArch ($p)" \
             python3 -c 'import json, sys
 p = sys.argv[1]
@@ -766,6 +794,37 @@ EOF
     check "zip allows build-flag warnings" [ "$?" -eq 0 ]
     check "prints build-flag warnings" has "$fx/zip-flags-warn.log" 'warning:.*missing build_profile'
     write_board_manifests mlp1
+
+    # The game recorder: only the pinned one, whole, and never missing from a zip.
+    write_board_manifests mlp1
+    stage_plain() { sh "$leaf/xylem/stage-xylem.sh" --assemble-only --no-build; }
+    rec="$leaf/build/stage/mlp1-xylem/package/.system/leaf/platforms/mlp1/bin/leaf-recorder"
+    write_recorder mlp1 'ELF another recorder'
+    stage_plain >"$fx/rec-other.log" 2>&1
+    check "stage-xylem refuses a recorder that isn't the pinned one" [ "$?" -ne 0 ]
+    check "says what to build instead" has "$fx/rec-other.log" 'run make package at 0123456789'
+    LEAF_RECORDER_PACKAGE="$LEAF_RECORDER_DIR/dist/leaf-recorder-0.1.0-mlp1.zip" stage_plain >"$fx/rec-named.log" 2>&1
+    check "stages another recorder that is named" [ "$?" -eq 0 ]
+    check "and says that it isn't the pinned one" has "$fx/rec-named.log" "isn't the one"
+    LEAF_RECORDER_PACKAGE="$LEAF_RECORDER_DIR/dist/leaf-recorder-0.1.0-mlp1.zip" \
+        run_zip_audit --platform mlp1 --no-build --games --cores all >"$fx/rec-zip-other.log" 2>&1
+    check "zip refuses a recorder that isn't the pinned one" [ "$?" -ne 0 ]
+    check "names that recorder" has "$fx/rec-zip-other.log" 'bin/leaf-recorder: not the one'
+    write_recorder mlp1 'ELF recorder' licenses/FFmpeg-LGPL-2.1.txt
+    stage_plain >"$fx/rec-licence.log" 2>&1
+    check "stage-xylem refuses a recorder without FFmpeg's licence" [ "$?" -ne 0 ]
+    check "names the missing licence" has "$fx/rec-licence.log" 'it lacks licenses/FFmpeg-LGPL-2.1.txt'
+    mv "$LEAF_RECORDER_DIR" "$LEAF_RECORDER_DIR.away"
+    stage_plain >"$fx/rec-none.log" 2>&1
+    check "stages without a recorder when none is built" [ "$?" -eq 0 ]
+    check "says that Leaf can't record then" has "$fx/rec-none.log" "can't record games"
+    check "and leaves none from before in the payload" [ ! -e "$rec" ]
+    run_zip_audit --platform mlp1 --no-build --games --cores all >"$fx/rec-zip-none.log" 2>&1
+    check "zip with --games refuses a missing recorder" [ "$?" -ne 0 ]
+    check "names the missing recorder" has "$fx/rec-zip-none.log" 'missing .*bin/leaf-recorder'
+    check "writes no zip without it" [ ! -e "$leaf/build/release/xylem/Leaf-1.0.0-xylem-mlp1.zip" ]
+    mv "$LEAF_RECORDER_DIR.away" "$LEAF_RECORDER_DIR"
+    write_recorder mlp1 'ELF recorder'
 
     # stage-xylem.sh refuses --games without a xylem RetroArch.pak.
     stage_games() {

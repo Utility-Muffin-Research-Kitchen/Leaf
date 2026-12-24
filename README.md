@@ -75,6 +75,7 @@ By default Leaf treats its parent directory as the workspace root:
   Fun-Drastic-src/
   retroarch-builds/
   Cores-spruce/
+  leaf-recorder/
   xylem-toolchain/
   umrk-workspace/      # optional internal docs/plans, only with access
 ```
@@ -134,6 +135,13 @@ Before copying, `xylem/stage-xylem.sh`:
   staged platform/app files, leaves `.userdata`, `.umrk`, saves, ROMs, and
   unstaged cores or emulators untouched, then restarts Leaf and waits for the
   launcher to come up.
+
+The game recorder comes along when it is built: run `make package` in
+`leaf-recorder`, at the commit `config/leaf-recorder.lock` pins. Staging copies
+the program to `bin/leaf-recorder` and its licence files to
+`licenses/leaf-recorder/`, and refuses a build that isn't the pinned one. To try
+a change to the recorder, name its package with `LEAF_RECORDER_PACKAGE`; a
+release ZIP still takes only the pinned one.
 
 Additional staging flags (`XYLEM_STAGE_FLAGS`):
 
@@ -200,6 +208,7 @@ payload and refuses the build on error:
   `--bundled` is passed.
 - Board build flags (`scripts/audit-build-flags.py --platform <board>`): errors
   refuse the ZIP; warnings are printed.
+- The game recorder, with `--games`: the pinned program and its licence files.
 
 After zipping, it verifies plain deflate with no zip64 (for BusyBox `unzip`),
 no symlinks, no user data roots, no Nintendo DS BIOS/firmware files, and no
