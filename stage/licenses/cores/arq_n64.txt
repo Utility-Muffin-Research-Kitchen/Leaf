@@ -3,9 +3,9 @@ arqN64
 
 https://github.com/Arqulation/arqN64
 
-Built from commit 0d4a3cbabf0bb9179985b207f8622128e90394f2 (1.10.1) with one change, in
-Cores-spruce's patches/mlp1/arq_n64.patch: Accuracy starts on Turbo and
-Framebuffer Effects on Fast.
+Built from commit 0d4a3cbabf0bb9179985b207f8622128e90394f2 (1.10.1) with Cores-spruce's
+patches/mlp1/arq_n64.patch: Accuracy starts on Turbo, Framebuffer Effects on
+Fast, and the controller's A and B are on the A and B buttons.
 
 Distributed under the GNU General Public License, version 2 or (at your
 option) any later version. Parts taken from other projects keep their own
