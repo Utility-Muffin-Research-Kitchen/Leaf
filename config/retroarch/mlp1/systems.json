@@ -946,8 +946,9 @@
       "ignore_file_names": [],
       "playlist_extensions": [],
       "m3u_generation": "none",
-      "default_core": "mupen64plus_standalone",
+      "default_core": "arq_n64",
       "alternate_cores": [
+        "mupen64plus_standalone",
         "mupen64plus_next",
         "km_ludicrousn64_2k22_xtreme_amped",
         "parallel_n64",
