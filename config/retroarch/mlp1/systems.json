@@ -567,6 +567,7 @@
       "default_core": "mgba",
       "alternate_cores": [
         "gpsp",
+        "arq_gba",
         "vbam",
         "vba_next"
       ],
