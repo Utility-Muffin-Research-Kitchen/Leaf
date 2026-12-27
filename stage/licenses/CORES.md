@@ -19,6 +19,7 @@ from the named upstream release asset.
 
 | Core | License | Upstream source |
 |---|---|---|
+| arq_gba | GPL-2.0-or-later / MPL-2.0 / MIT | https://github.com/Arqulation/arqGBA/tree/v2.6.1 |
 | dosbox_pure | GPL-2.0 | https://github.com/libretro/dosbox-pure |
 | dsperate (standalone) | GPL-3.0-or-later / bundled third-party notices | https://github.com/beebono/DSperate |
 | dsperate_tate (standalone) | GPL-3.0-or-later / bundled third-party notices | https://github.com/beebono/DSperate |

@@ -50,6 +50,7 @@ EXCLUDED_REFERENCE_CORE_IDS = {
 # from Spruce display/config aliases; --build-report validation is the gate that
 # detects a stale value when a core artifact changes.
 MLP1_PACKAGED_CORE_LIBRARY_NAMES = {
+    "arq_gba": "arqGBA",
     "dosbox_pure": "DOSBox-pure",
     "easyrpg": "EasyRPG Player",
     "fake08": "fake-08",
@@ -870,6 +871,10 @@ SYSTEM_CORE_OVERRIDES = {
             "mupen64plus",
         ],
     },
+    "GBA": {
+        "default_core": "mgba",
+        "alternate_cores": ["gpsp", "arq_gba", "vbam", "vba_next"],
+    },
     "MD32X": {
         "default_core": "picodrive",
         "alternate_cores": [],
@@ -1166,6 +1171,7 @@ def clean_core_name(name: str | None) -> str | None:
 def humanize_core_id(core_id: str) -> str:
     special = {
         "2048": "2048",
+        "arq_gba": "arqGBA",
         "fbneo": "FinalBurn Neo",
         "fceumm": "FCEUmm",
         "mgba": "mGBA",
