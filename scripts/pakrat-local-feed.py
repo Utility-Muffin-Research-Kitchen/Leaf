@@ -41,14 +41,23 @@ ARTIFACT_KEYS = (
 )
 MAX_VERSIONS_PER_PACKAGE = 16
 # Stock MLP1 packages, and packages for Leaf on xylem, its own OS, which
-# name the board with -xylem (mlp1-xylem, rgdsplus-xylem). An app lists a
-# board's stock platform or its xylem one, never both.
+# name the board with -xylem (mlp1-xylem, rgdsplus-xylem). One app can list
+# both. Its own version is then stock's: the xylem packages have theirs.
 XYLEM_PLATFORM_RE = re.compile(r"^[a-z0-9]+-xylem$")
 
 
 def feed_platform(value: object) -> bool:
     return value == "mlp1" or (
         isinstance(value, str) and XYLEM_PLATFORM_RE.fullmatch(value) is not None
+    )
+
+
+def entry_version_applies(packages: list, platform: str) -> bool:
+    """Whether a package has to have its entry's version (STORE-CONTENT-1)."""
+    return XYLEM_PLATFORM_RE.fullmatch(platform) is None or all(
+        isinstance(package, dict)
+        and XYLEM_PLATFORM_RE.fullmatch(str(package.get("platform")))
+        for package in packages
     )
 
 
@@ -292,7 +301,10 @@ def normalized_history_package(
     if not isinstance(runtime_manifest_path, str) or not runtime_manifest_path:
         die(f"{source}: runtime_manifest_path must be a non-empty string")
 
+    entry_version = app.get("version")
     legacy = version_entry(package, source)
+    if not entry_version_applies(app["packages"], platform):
+        entry_version = legacy["version"]
     if "min_leaf_version" in legacy and not is_content:
         die(f"{source}: legacy package version must be an ungated safe floor")
     versions_value = package.get("versions")
@@ -327,7 +339,7 @@ def normalized_history_package(
             legacy["version"] != floor["version"]
             or legacy["artifact"] != floor["artifact"]
             or legacy.get("min_leaf_version") != floor.get("min_leaf_version")
-            or app.get("version") != floor["version"]
+            or entry_version != floor["version"]
         ):
             die(f"{source}: legacy app/package fields do not match the newest version")
     else:
@@ -338,7 +350,7 @@ def normalized_history_package(
         if (
             legacy["version"] != floor["version"]
             or legacy["artifact"] != floor["artifact"]
-            or app.get("version") != floor["version"]
+            or entry_version != floor["version"]
         ):
             die(f"{source}: legacy app/package fields do not match the safe floor")
 
@@ -607,16 +619,6 @@ def build_storefront(args: argparse.Namespace) -> Path:
                         f"{metadata_path}: content packages must name a "
                         "concrete platform; \"shared\" is refused"
                     )
-        listed = {
-            pkg.get("platform") for pkg in packages if isinstance(pkg, dict)
-        }
-        for platform in sorted(p for p in listed if isinstance(p, str)):
-            if XYLEM_PLATFORM_RE.fullmatch(platform) and platform[:-6] in listed:
-                die(
-                    f"{metadata_path}: lists both {platform[:-6]} and "
-                    f"{platform}; an app names a board's stock or xylem "
-                    "platform, not both"
-                )
         selected = [
             pkg
             for pkg in packages
@@ -784,7 +786,8 @@ def build_storefront(args: argparse.Namespace) -> Path:
             candidate_path.replace(artifact_path)
 
             current_versions.add(version)
-            app_floor_versions.add(floor["version"])
+            if entry_version_applies(selected, platform):
+                app_floor_versions.add(floor["version"])
             emitted = {
                 "platform": platform,
                 "runtime": "leaf",
