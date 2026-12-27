@@ -51,6 +51,7 @@ EXCLUDED_REFERENCE_CORE_IDS = {
 # detects a stale value when a core artifact changes.
 MLP1_PACKAGED_CORE_LIBRARY_NAMES = {
     "arq_gba": "arqGBA",
+    "arq_n64": "arqN64",
     "dosbox_pure": "DOSBox-pure",
     "easyrpg": "EasyRPG Player",
     "fake08": "fake-08",
@@ -862,8 +863,9 @@ SYSTEM_CORE_OVERRIDES = {
         "alternate_cores": ["mame2003_plus"],
     },
     "N64": {
-        "default_core": "mupen64plus_standalone",
+        "default_core": "arq_n64",
         "alternate_cores": [
+            "mupen64plus_standalone",
             "mupen64plus_next",
             "km_ludicrousn64_2k22_xtreme_amped",
             "parallel_n64",
@@ -1172,6 +1174,7 @@ def humanize_core_id(core_id: str) -> str:
     special = {
         "2048": "2048",
         "arq_gba": "arqGBA",
+        "arq_n64": "arqN64",
         "fbneo": "FinalBurn Neo",
         "fceumm": "FCEUmm",
         "mgba": "mGBA",
