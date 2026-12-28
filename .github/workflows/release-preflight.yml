@@ -5,8 +5,8 @@ on:
   pull_request:
 
 jobs:
-  macos-preflight:
-    runs-on: macos-15
+  preflight:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
