@@ -18,6 +18,7 @@ import retroarch_inventory
 ARCHIVE_EXTENSIONS = {"zip", "7z", "rar", "gz"}
 PLAYLIST_EXTENSIONS = {"m3u", "m3u8"}
 KNOWN_DISK_CONTROL_CORES = {
+    "arq_psx",
     "flycastrophe",
     "genesis_plus_gx",
     "mednafen_pce_fast",
@@ -52,6 +53,7 @@ EXCLUDED_REFERENCE_CORE_IDS = {
 MLP1_PACKAGED_CORE_LIBRARY_NAMES = {
     "arq_gba": "arqGBA",
     "arq_n64": "arqN64",
+    "arq_psx": "arqPSX",
     "dosbox_pure": "DOSBox-pure",
     "easyrpg": "EasyRPG Player",
     "fake08": "fake-08",
@@ -877,6 +879,10 @@ SYSTEM_CORE_OVERRIDES = {
         "default_core": "mgba",
         "alternate_cores": ["gpsp", "arq_gba", "vbam", "vba_next"],
     },
+    "PS": {
+        "default_core": "pcsx_rearmed",
+        "alternate_cores": ["swanstation", "arq_psx", "km_duckswanstation_xtreme_amped"],
+    },
     "MD32X": {
         "default_core": "picodrive",
         "alternate_cores": [],
@@ -1175,6 +1181,7 @@ def humanize_core_id(core_id: str) -> str:
         "2048": "2048",
         "arq_gba": "arqGBA",
         "arq_n64": "arqN64",
+        "arq_psx": "arqPSX",
         "fbneo": "FinalBurn Neo",
         "fceumm": "FCEUmm",
         "mgba": "mGBA",

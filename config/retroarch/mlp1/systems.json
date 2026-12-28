@@ -1442,6 +1442,7 @@
       "default_core": "pcsx_rearmed",
       "alternate_cores": [
         "swanstation",
+        "arq_psx",
         "km_duckswanstation_xtreme_amped"
       ],
       "rom_root": "Roms/PSX",
