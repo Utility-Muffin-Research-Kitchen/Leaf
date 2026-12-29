@@ -1,7 +1,7 @@
 #!/bin/sh
-# make-source-archives.sh: collect the GPL corresponding-source archives for a
-# Leaf xylem release: DSperate, Yabadabadoo with its 32-bit RetroArch, and
-# Flycastrophe.
+# make-source-archives.sh: collect the corresponding-source archives for a Leaf
+# xylem release: DSperate, Yabadabadoo with its 32-bit RetroArch, Flycastrophe,
+# and the game recorder with the FFmpeg release that is linked into it.
 #
 #   xylem/make-source-archives.sh [--out DIR]
 #
@@ -10,10 +10,16 @@
 # repository must have no tracked git changes so the archive matches a commit;
 # untracked files are allowed.
 #
+# The recorder comes from LEAF_RECORDER_DIR at the commit config/leaf-recorder.lock
+# pins, whatever is checked out there. Its FFmpeg is the release that commit's
+# versions.env names: the copy the recorder's build left in build/src, or a
+# download. In the archive it sits in build/src again, where that build looks.
+#
 # Out: build/release/xylem (or DIR), holding:
 #   Leaf-VERSION-source-dsperate.tar.gz
 #   Leaf-VERSION-source-yabadabadoo.tar.gz
 #   Leaf-VERSION-source-flycastrophe.tar.gz
+#   Leaf-VERSION-source-leaf-recorder.tar.gz
 #   Leaf-VERSION-SOURCES.txt
 #   SHA256SUMS (lines for other files are kept; lines for these archives are
 #               replaced)
@@ -50,9 +56,18 @@ workspace=${LEAF_WORKSPACE_DIR:-$(cd "$leaf/.." && pwd)}
 DSPERATE_PAK_DIR=${DSPERATE_PAK_DIR:-$workspace/DSperate-pak}
 YABADABADOO_PAK_DIR=${YABADABADOO_PAK_DIR:-$workspace/Yabadabadoo-pak}
 CORES_SPRUCE_DIR=${CORES_SPRUCE_DIR:-$workspace/Cores-spruce}
+LEAF_RECORDER_DIR=${LEAF_RECORDER_DIR:-$workspace/leaf-recorder}
 
 version=$(sh "$leaf/xylem/make-xylem-zip.sh" --print-version)
 [ -n "$version" ] || die "could not determine release version"
+
+hash_file() {
+	if command -v sha256sum >/dev/null 2>&1; then
+		sha256sum "$1"
+	else
+		shasum -a 256 "$1"
+	fi
+}
 
 check_repo_clean() {
 	_repo=$1
@@ -107,12 +122,56 @@ EOF
 	fi
 fi
 
+[ -f "$leaf/config/leaf-recorder.lock" ] || die "missing $leaf/config/leaf-recorder.lock"
+# shellcheck disable=SC1091
+. "$leaf/config/leaf-recorder.lock"
+git -C "$LEAF_RECORDER_DIR" cat-file -e "$RECORDER_COMMIT^{commit}" 2>/dev/null ||
+	die "no commit $RECORDER_COMMIT in $LEAF_RECORDER_DIR: config/leaf-recorder.lock pins it, so run git fetch there"
+recorder_repo=$(repo_label "$LEAF_RECORDER_DIR")
+recorder_versions=$(git -C "$LEAF_RECORDER_DIR" show "$RECORDER_COMMIT:versions.env") ||
+	die "no versions.env in $LEAF_RECORDER_DIR at $RECORDER_COMMIT"
+recorder_value() { printf '%s\n' "$recorder_versions" | sed -n "s/^$1=//p"; }
+ffmpeg_version=$(recorder_value FFMPEG_VERSION)
+ffmpeg_url=$(recorder_value FFMPEG_URL)
+ffmpeg_sha=$(recorder_value FFMPEG_SHA256)
+[ -n "$ffmpeg_version" ] && [ -n "$ffmpeg_url" ] && [ -n "$ffmpeg_sha" ] ||
+	die "the recorder's versions.env at $RECORDER_COMMIT doesn't say which FFmpeg it uses"
+
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 dsperate_name=Leaf-$version-source-dsperate.tar.gz
 yabadabadoo_name=Leaf-$version-source-yabadabadoo.tar.gz
 flycastrophe_name=Leaf-$version-source-flycastrophe.tar.gz
+recorder_name=Leaf-$version-source-leaf-recorder.tar.gz
+
+say "building the game recorder's corresponding source"
+is_ffmpeg() { [ -f "$1" ] && [ "$(hash_file "$1" | awk '{print $1}')" = "$ffmpeg_sha" ]; }
+ffmpeg_tar=$LEAF_RECORDER_DIR/build/src/ffmpeg-$ffmpeg_version.tar.xz
+if ! is_ffmpeg "$ffmpeg_tar"; then
+	say "downloading $ffmpeg_url"
+	ffmpeg_tar=$tmp/ffmpeg.tar.xz
+	curl -fsSL "$ffmpeg_url" -o "$ffmpeg_tar" || die "can't download $ffmpeg_url"
+	is_ffmpeg "$ffmpeg_tar" || die "$ffmpeg_url isn't the FFmpeg the recorder pins (wrong checksum)"
+fi
+recorder_top=leaf-recorder-$RECORDER_VERSION
+git -C "$LEAF_RECORDER_DIR" archive --format=tar --prefix="$recorder_top/" "$RECORDER_COMMIT" > "$tmp/recorder.tar" ||
+	die "can't archive $LEAF_RECORDER_DIR at $RECORDER_COMMIT"
+python3 -I - "$tmp/recorder.tar" "$ffmpeg_tar" \
+	"$recorder_top/build/src/ffmpeg-$ffmpeg_version.tar.xz" "$tmp/$recorder_name" << 'EOF' || die "can't write $recorder_name"
+import gzip, os, shutil, sys, tarfile
+
+tree, ffmpeg, name, out = sys.argv[1:5]
+with tarfile.open(tree, "a") as tf, open(ffmpeg, "rb") as fh:
+    info = tarfile.TarInfo(name)
+    info.size = os.fstat(fh.fileno()).st_size
+    info.mtime = tf.getmembers()[0].mtime
+    tf.addfile(info, fh)
+# No name or time in the gzip header: the same commit gives the same archive
+with open(tree, "rb") as src, open(out, "wb") as raw, \
+        gzip.GzipFile("", "wb", 9, raw, mtime=0) as gz:
+    shutil.copyfileobj(src, gz)
+EOF
 
 say "building DSperate corresponding source"
 make -C "$DSPERATE_PAK_DIR" dist-source
@@ -180,18 +239,10 @@ if bad:
 EOF
 }
 
-# Validate all three before moving anything into the output directory.
-for name in "$dsperate_name" "$yabadabadoo_name" "$flycastrophe_name"; do
+# Validate every archive before moving anything into the output directory.
+for name in "$dsperate_name" "$yabadabadoo_name" "$flycastrophe_name" "$recorder_name"; do
 	check_archive "$tmp/$name"
 done
-
-hash_file() {
-	if command -v sha256sum >/dev/null 2>&1; then
-		sha256sum "$1"
-	else
-		shasum -a 256 "$1"
-	fi
-}
 
 update_sha256sums() {
 	_name=$1
@@ -206,7 +257,7 @@ update_sha256sums() {
 }
 
 mkdir -p "$out"
-for name in "$dsperate_name" "$yabadabadoo_name" "$flycastrophe_name"; do
+for name in "$dsperate_name" "$yabadabadoo_name" "$flycastrophe_name" "$recorder_name"; do
 	mv -f "$tmp/$name" "$out/$name"
 	update_sha256sums "$name"
 done
@@ -214,6 +265,7 @@ done
 dsperate_sha=$(hash_file "$out/$dsperate_name" | awk '{print $1}')
 yabadabadoo_sha=$(hash_file "$out/$yabadabadoo_name" | awk '{print $1}')
 flycastrophe_sha=$(hash_file "$out/$flycastrophe_name" | awk '{print $1}')
+recorder_sha=$(hash_file "$out/$recorder_name" | awk '{print $1}')
 
 sources_file=$out/Leaf-$version-SOURCES.txt
 {
@@ -236,7 +288,13 @@ sources_file=$out/Leaf-$version-SOURCES.txt
 	fi
 	echo "Archive: $flycastrophe_name"
 	echo "SHA-256: $flycastrophe_sha"
+	echo ""
+	echo "The game recorder (leaf-recorder) is licensed under MIT and contains libraries of FFmpeg $ffmpeg_version, unchanged, licensed under LGPL-2.1-or-later."
+	echo "It was built from $recorder_repo at commit $RECORDER_COMMIT."
+	echo "FFmpeg's source is $ffmpeg_url, in the archive as build/src/ffmpeg-$ffmpeg_version.tar.xz. licenses/README.md in the archive says how to build the recorder with another FFmpeg."
+	echo "Archive: $recorder_name"
+	echo "SHA-256: $recorder_sha"
 } > "$tmp/SOURCES.txt"
 mv -f "$tmp/SOURCES.txt" "$sources_file"
 
-say "wrote $dsperate_name, $yabadabadoo_name, $flycastrophe_name and ${sources_file##*/} in $out"
+say "wrote $dsperate_name, $yabadabadoo_name, $flycastrophe_name, $recorder_name and ${sources_file##*/} in $out"
