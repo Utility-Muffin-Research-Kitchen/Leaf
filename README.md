@@ -214,6 +214,14 @@ After zipping, it verifies plain deflate with no zip64 (for BusyBox `unzip`),
 no symlinks, no user data roots, no Nintendo DS BIOS/firmware files, and no
 Python bytecode.
 
+`make xylem-source-archives LEAF_RELEASE_VERSION=1.0.0` writes the source
+archives that go beside the ZIPs in a release: DSperate, Yabadabadoo,
+Flycastrophe, and the game recorder with the FFmpeg release inside it.
+`Leaf-<version>-SOURCES.txt` names the commits and licences. The first three
+come from the checkouts you built from. The recorder comes from the commit
+`config/leaf-recorder.lock` pins, and its FFmpeg is downloaded when the
+recorder's `build/src` doesn't have it.
+
 ## Session (`xylem/leaf-xylem-session` and `xylem/env.sh`)
 
 `xylem/leaf-xylem-session` supervises `jawakad` on the unit:

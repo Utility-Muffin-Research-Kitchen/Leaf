@@ -856,7 +856,8 @@ EOF
     ds_repo="$sfx/DSperate-pak"
     yb_repo="$sfx/Yabadabadoo-pak"
     cs_repo="$sfx/Cores-spruce"
-    mkdir -p "$sleaf/xylem" "$sout" "$ds_repo" "$yb_repo" "$cs_repo/scripts"
+    rec_repo="$sfx/leaf-recorder"
+    mkdir -p "$sleaf/xylem" "$sleaf/config" "$sout" "$ds_repo" "$yb_repo" "$cs_repo/scripts" "$rec_repo/build/src"
     cp "$xylem/make-xylem-zip.sh" "$xylem/make-source-archives.sh" "$sleaf/xylem/"
     cat >"$sfx/write-tar.py" <<'EOF'
 import io, os, sys, tarfile
@@ -891,7 +892,15 @@ EOF
         shift
         git -C "$_repo" -c user.name=test -c user.email=test@example.invalid "$@"
     }
-    for _r in "$ds_repo" "$yb_repo" "$cs_repo"; do
+    # The recorder: its FFmpeg is in build/src, as after a build
+    printf 'ffmpeg release\n' >"$sfx/ffmpeg-9.8.7.tar.xz"
+    cp "$sfx/ffmpeg-9.8.7.tar.xz" "$rec_repo/build/src/"
+    ff_sha=$(sha256sum "$sfx/ffmpeg-9.8.7.tar.xz" | awk '{print $1}')
+    printf 'VERSION=0.1.0\nFFMPEG_VERSION=9.8.7\nFFMPEG_URL=file://%s\nFFMPEG_SHA256=%s\n' \
+        "$sfx/ffmpeg-9.8.7.tar.xz" "$ff_sha" >"$rec_repo/versions.env"
+    printf 'build/\n' >"$rec_repo/.gitignore"
+    printf 'pinned\n' >"$rec_repo/program.c"
+    for _r in "$ds_repo" "$yb_repo" "$cs_repo" "$rec_repo"; do
         sgit "$_r" init -q
         sgit "$_r" remote add origin "https://example.invalid/${_r##*/}.git"
         sgit "$_r" add .
@@ -900,6 +909,14 @@ EOF
     ds_commit=$(sgit "$ds_repo" rev-parse HEAD)
     yb_commit=$(sgit "$yb_repo" rev-parse HEAD)
     cs_commit=$(sgit "$cs_repo" rev-parse HEAD)
+    rec_commit=$(sgit "$rec_repo" rev-parse HEAD)
+    export LEAF_RECORDER_DIR="$rec_repo"
+    printf 'RECORDER_VERSION=0.1.0\nRECORDER_COMMIT=%s\nRECORDER_SHA256=%s\n' "$rec_commit" "$ff_sha" \
+        >"$sleaf/config/leaf-recorder.lock"
+    # The checkout has moved on since the pin, and has an edit
+    printf 'newer\n' >"$rec_repo/program.c"
+    sgit "$rec_repo" commit -qam "newer"
+    printf 'edited\n' >"$rec_repo/program.c"
     # Untracked files in a checkout are allowed.
     printf 'scratch\n' >"$ds_repo/untracked.tmp"
 
@@ -909,10 +926,18 @@ EOF
         LEAF_RELEASE_VERSION=0.15.0 \
         DSPERATE_PAK_DIR="$ds_repo" YABADABADOO_PAK_DIR="$yb_repo" CORES_SPRUCE_DIR="$cs_repo" \
         sh "$sleaf/xylem/make-source-archives.sh" --out "$sout" >"$sfx/run1.log" 2>&1
-    check "collects all three source archives" [ "$?" -eq 0 ]
+    check "collects all four source archives" [ "$?" -eq 0 ]
     check "writes DSperate archive with release version" [ -f "$sout/Leaf-0.15.0-source-dsperate.tar.gz" ]
     check "writes Yabadabadoo archive with release version" [ -f "$sout/Leaf-0.15.0-source-yabadabadoo.tar.gz" ]
     check "writes Flycastrophe archive with release version" [ -f "$sout/Leaf-0.15.0-source-flycastrophe.tar.gz" ]
+    check "writes the recorder's archive with release version" [ -f "$sout/Leaf-0.15.0-source-leaf-recorder.tar.gz" ]
+    mkdir -p "$sfx/rec-tree"
+    tar -xzf "$sout/Leaf-0.15.0-source-leaf-recorder.tar.gz" -C "$sfx/rec-tree"
+    check "the recorder's source is the pinned commit's" \
+        same "$(cat "$sfx/rec-tree/leaf-recorder-0.1.0/program.c")" pinned
+    check "FFmpeg's release is where the recorder's build looks" \
+        cmp "$sfx/ffmpeg-9.8.7.tar.xz" "$sfx/rec-tree/leaf-recorder-0.1.0/build/src/ffmpeg-9.8.7.tar.xz"
+    check "doesn't download an FFmpeg that is there" lacks "$sfx/run1.log" 'downloading'
     check "writes Leaf-VERSION-SOURCES.txt" [ -f "$sout/Leaf-0.15.0-SOURCES.txt" ]
     check "SOURCES.txt records DSperate license and commit" \
         sh -c 'grep -q "GPL-3.0-or-later" "$1" && grep -q "$2" "$1"' sh "$sout/Leaf-0.15.0-SOURCES.txt" "$ds_commit"
@@ -920,22 +945,30 @@ EOF
         sh -c 'grep -q "GPL-2.0-or-later" "$1" && grep -q "$2" "$1"' sh "$sout/Leaf-0.15.0-SOURCES.txt" "$yb_commit"
     check "SOURCES.txt records Flycastrophe license and commit" \
         sh -c 'grep -q "GPL-2.0-only" "$1" && grep -q "$2" "$1"' sh "$sout/Leaf-0.15.0-SOURCES.txt" "$cs_commit"
+    check "SOURCES.txt records the recorder's licences, commit and FFmpeg" \
+        sh -c 'grep -q "MIT.*FFmpeg 9.8.7.*LGPL-2.1-or-later" "$1" && grep -q "$2" "$1" && grep -q "file://$3" "$1"' \
+        sh "$sout/Leaf-0.15.0-SOURCES.txt" "$rec_commit" "$sfx/ffmpeg-9.8.7.tar.xz"
     check "SHA256SUMS keeps foreign lines" has "$sout/SHA256SUMS" "^$foreign_line\$"
-    check "SHA256SUMS lists all three archives plus the foreign line" \
-        same "$(wc -l <"$sout/SHA256SUMS" | tr -d ' ')" 4
+    check "SHA256SUMS lists all four archives plus the foreign line" \
+        same "$(wc -l <"$sout/SHA256SUMS" | tr -d ' ')" 5
     ds_sha1=$(sha256sum "$sout/Leaf-0.15.0-source-dsperate.tar.gz" | awk '{print $1}')
     check "SHA256SUMS records run 1 DSperate digest" has "$sout/SHA256SUMS" "^$ds_sha1  Leaf-0.15.0-source-dsperate\\.tar\\.gz\$"
 
+    rec_sha1=$(sha256sum "$sout/Leaf-0.15.0-source-leaf-recorder.tar.gz" | awk '{print $1}')
+    # A broken copy in build/src is passed over for a download
+    printf 'broken\n' >"$rec_repo/build/src/ffmpeg-9.8.7.tar.xz"
     FAKE_TAR_HELPER="$sfx/write-tar.py" FAKE_ARCHIVE_PAYLOAD=run2 \
         LEAF_RELEASE_VERSION=0.15.0 \
         DSPERATE_PAK_DIR="$ds_repo" YABADABADOO_PAK_DIR="$yb_repo" CORES_SPRUCE_DIR="$cs_repo" \
         sh "$sleaf/xylem/make-source-archives.sh" --out "$sout" >"$sfx/run2.log" 2>&1
     check "second run succeeds with untracked dist outputs present" [ "$?" -eq 0 ]
+    check "downloads FFmpeg when build/src has no good copy" has "$sfx/run2.log" 'downloading file://'
+    check "the same commit and FFmpeg give the same archive" has "$sout/SHA256SUMS" "^$rec_sha1  Leaf-0.15.0-source-leaf-recorder\\.tar\\.gz\$"
     ds_sha2=$(sha256sum "$sout/Leaf-0.15.0-source-dsperate.tar.gz" | awk '{print $1}')
     check "second run writes updated archive content" [ "$ds_sha1" != "$ds_sha2" ]
     check "second run keeps foreign SHA256SUMS line" has "$sout/SHA256SUMS" "^$foreign_line\$"
     check "second run replaces its own SHA256SUMS lines without duplicates" \
-        same "$(wc -l <"$sout/SHA256SUMS" | tr -d ' ')" 4
+        same "$(wc -l <"$sout/SHA256SUMS" | tr -d ' ')" 5
     check "second run updates DSperate digest in SHA256SUMS" has "$sout/SHA256SUMS" "^$ds_sha2  Leaf-0.15.0-source-dsperate\\.tar\\.gz\$"
     check "second run drops the stale DSperate digest" lacks "$sout/SHA256SUMS" "$ds_sha1"
 
@@ -956,6 +989,23 @@ EOF
     check "refuses an archive containing a .git entry" [ "$?" -ne 0 ]
     check "explains the .git rejection" has "$sfx/git.log" '\.git'
     check "writes no archive when one contains .git" [ ! -e "$sfx/out-git/Leaf-0.15.0-source-flycastrophe.tar.gz" ]
+
+    printf 'another release\n' >"$sfx/ffmpeg-9.8.7.tar.xz"
+    FAKE_TAR_HELPER="$sfx/write-tar.py" FAKE_ARCHIVE_PAYLOAD=run5 \
+        LEAF_RELEASE_VERSION=0.15.0 \
+        DSPERATE_PAK_DIR="$ds_repo" YABADABADOO_PAK_DIR="$yb_repo" CORES_SPRUCE_DIR="$cs_repo" \
+        sh "$sleaf/xylem/make-source-archives.sh" --out "$sfx/out-ffmpeg" >"$sfx/ffmpeg.log" 2>&1
+    check "refuses an FFmpeg that isn't the pinned one" [ "$?" -ne 0 ]
+    check "names the wrong checksum" has "$sfx/ffmpeg.log" 'wrong checksum'
+    check "writes no archive with a wrong FFmpeg" [ ! -e "$sfx/out-ffmpeg" ]
+
+    sed -i 's/^RECORDER_COMMIT=.*/RECORDER_COMMIT=0123456789abcdef0123456789abcdef01234567/' "$sleaf/config/leaf-recorder.lock"
+    FAKE_TAR_HELPER="$sfx/write-tar.py" FAKE_ARCHIVE_PAYLOAD=run6 \
+        LEAF_RELEASE_VERSION=0.15.0 \
+        DSPERATE_PAK_DIR="$ds_repo" YABADABADOO_PAK_DIR="$yb_repo" CORES_SPRUCE_DIR="$cs_repo" \
+        sh "$sleaf/xylem/make-source-archives.sh" --out "$sfx/out-pin" >"$sfx/pin.log" 2>&1
+    check "refuses a recorder checkout without the pinned commit" [ "$?" -ne 0 ]
+    check "names the missing commit" has "$sfx/pin.log" 'no commit 0123456'
 }
 
 if [ "${1:-}" = ports ]; then
