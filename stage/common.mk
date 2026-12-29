@@ -20,6 +20,7 @@ FUN_DRASTIC_STANDALONE_DIR   ?= $(WORKSPACE_DIR)/Fun-Drastic-standalone
 FUN_DRASTIC_SRC_DIR          ?= $(WORKSPACE_DIR)/Fun-Drastic-src
 RETROARCH_BUILDS_DIR         ?= $(WORKSPACE_DIR)/retroarch-builds
 CORES_SPRUCE_DIR             ?= $(WORKSPACE_DIR)/Cores-spruce
+LEAF_RECORDER_DIR            ?= $(WORKSPACE_DIR)/leaf-recorder
 
 # Cross-compile toolchain image built from xylem-toolchain.
 TOOLCHAIN_IMAGE ?= ghcr.io/utility-muffin-research-kitchen/xylem-toolchain:local
@@ -28,7 +29,7 @@ TOOLCHAIN_IMAGE ?= ghcr.io/utility-muffin-research-kitchen/xylem-toolchain:local
 REQUIRED_REPOS := Catastrophe Jawaka Thing-File CentralScrutinizer Fugazi joes-calibrage \
                   PPSSPP-spruce DSperate-pak Yabadabadoo-pak N64-standalone Flycast-standalone \
                   Yabasanshiro-standalone Fun-Drastic-standalone Fun-Drastic-src \
-                  retroarch-builds Cores-spruce xylem-toolchain
+                  retroarch-builds Cores-spruce leaf-recorder xylem-toolchain
 
 # Private maintainer-only repos. Bootstrap probes these and silently skips them
 # when credentials are unavailable.

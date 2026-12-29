@@ -26,6 +26,7 @@ url_for() {
         Fun-Drastic-src)             echo "https://github.com/Utility-Muffin-Research-Kitchen/Fun-Drastic-src.git" ;;
         retroarch-builds)            echo "https://github.com/Utility-Muffin-Research-Kitchen/retroarch-builds.git" ;;
         Cores-spruce)                echo "https://github.com/Utility-Muffin-Research-Kitchen/Cores-spruce.git" ;;
+        leaf-recorder)               echo "https://github.com/Utility-Muffin-Research-Kitchen/leaf-recorder.git" ;;
         xylem-toolchain)             echo "https://github.com/Utility-Muffin-Research-Kitchen/xylem-toolchain.git" ;;
         leaf-contracts)              echo "https://github.com/Utility-Muffin-Research-Kitchen/leaf-contracts.git" ;;
         ScummVM-pak)                 echo "https://github.com/Utility-Muffin-Research-Kitchen/ScummVM-pak.git" ;;

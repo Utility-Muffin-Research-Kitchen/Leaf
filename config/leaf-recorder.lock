@@ -1,0 +1,9 @@
+# The game recorder Leaf stages (bin/leaf-recorder), which jawakad runs.
+# https://github.com/Utility-Muffin-Research-Kitchen/leaf-recorder: `make
+# package` at RECORDER_COMMIT writes dist/leaf-recorder-VERSION-BOARD.zip.
+# RECORDER_SHA256 is the program inside, the same for every board; the build is
+# reproducible. To move the pin: build the new commit from a clean clone and
+# change all three. xylem/stage-xylem.sh and xylem/make-xylem-zip.sh read this.
+RECORDER_VERSION=0.1.0
+RECORDER_COMMIT=c9077e85ec3192ab1e538b012d0d423b8bc12028
+RECORDER_SHA256=5306212e00f591f41fbeb99fc4706eecfada7c66f6dade38f32a2dd8825f88b3
