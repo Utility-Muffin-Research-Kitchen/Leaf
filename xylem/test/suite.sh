@@ -855,9 +855,10 @@ EOF
     sout="$sfx/out"
     ds_repo="$sfx/DSperate-pak"
     yb_repo="$sfx/Yabadabadoo-pak"
+    ys_repo="$sfx/Yabasanshiro-standalone"
     cs_repo="$sfx/Cores-spruce"
     rec_repo="$sfx/leaf-recorder"
-    mkdir -p "$sleaf/xylem" "$sleaf/config" "$sout" "$ds_repo" "$yb_repo" "$cs_repo/scripts" "$rec_repo/build/src"
+    mkdir -p "$sleaf/xylem" "$sleaf/config" "$sout" "$ds_repo" "$yb_repo" "$ys_repo" "$cs_repo/scripts" "$rec_repo/build/src"
     cp "$xylem/make-xylem-zip.sh" "$xylem/make-source-archives.sh" "$sleaf/xylem/"
     cat >"$sfx/write-tar.py" <<'EOF'
 import io, os, sys, tarfile
@@ -881,6 +882,8 @@ EOF
     printf 'dist-source:\n\tpython3 "$(FAKE_TAR_HELPER)" build/dist/dsperate-corresponding-source.tar.gz dsperate "$${FAKE_ARCHIVE_PAYLOAD:-v1}" "$${FAKE_GIT_DSPERATE:-0}"\n' >"$ds_repo/Makefile"
     printf 'tracked\n' >"$ds_repo/tracked.txt"
     printf 'dist-source:\n\tpython3 "$(FAKE_TAR_HELPER)" build/dist/yabadabadoo-pak-source.tar.gz yabadabadoo "$${FAKE_ARCHIVE_PAYLOAD:-v1}" "$${FAKE_GIT_YABADABADOO:-0}"\n' >"$yb_repo/Makefile"
+    # YabaSanshiro's own target puts the archive, named for its version, in OUTPUT_DIR
+    printf 'dist-source:\n\ttest -z "$${FAKE_NO_YABASANSHIRO:-}"\n\tpython3 "$(FAKE_TAR_HELPER)" "$${OUTPUT_DIR:-output}/yabasanshiro-standalone-9.9-mlp1-source.tar.gz" yabasanshiro "$${FAKE_ARCHIVE_PAYLOAD:-v1}"\n' >"$ys_repo/Makefile"
     cat >"$cs_repo/scripts/mlp1-flycastrophe-source.sh" <<'EOF'
 #!/bin/sh
 set -eu
@@ -900,7 +903,7 @@ EOF
         "$sfx/ffmpeg-9.8.7.tar.xz" "$ff_sha" >"$rec_repo/versions.env"
     printf 'build/\n' >"$rec_repo/.gitignore"
     printf 'pinned\n' >"$rec_repo/program.c"
-    for _r in "$ds_repo" "$yb_repo" "$cs_repo" "$rec_repo"; do
+    for _r in "$ds_repo" "$yb_repo" "$ys_repo" "$cs_repo" "$rec_repo"; do
         sgit "$_r" init -q
         sgit "$_r" remote add origin "https://example.invalid/${_r##*/}.git"
         sgit "$_r" add .
@@ -908,9 +911,10 @@ EOF
     done
     ds_commit=$(sgit "$ds_repo" rev-parse HEAD)
     yb_commit=$(sgit "$yb_repo" rev-parse HEAD)
+    ys_commit=$(sgit "$ys_repo" rev-parse HEAD)
     cs_commit=$(sgit "$cs_repo" rev-parse HEAD)
     rec_commit=$(sgit "$rec_repo" rev-parse HEAD)
-    export LEAF_RECORDER_DIR="$rec_repo"
+    export LEAF_RECORDER_DIR="$rec_repo" YABASANSHIRO_STANDALONE_DIR="$ys_repo"
     printf 'RECORDER_VERSION=0.1.0\nRECORDER_COMMIT=%s\nRECORDER_SHA256=%s\n' "$rec_commit" "$ff_sha" \
         >"$sleaf/config/leaf-recorder.lock"
     # The checkout has moved on since the pin, and has an edit
@@ -926,9 +930,11 @@ EOF
         LEAF_RELEASE_VERSION=0.15.0 \
         DSPERATE_PAK_DIR="$ds_repo" YABADABADOO_PAK_DIR="$yb_repo" CORES_SPRUCE_DIR="$cs_repo" \
         sh "$sleaf/xylem/make-source-archives.sh" --out "$sout" >"$sfx/run1.log" 2>&1
-    check "collects all four source archives" [ "$?" -eq 0 ]
+    check "collects all five source archives" [ "$?" -eq 0 ]
     check "writes DSperate archive with release version" [ -f "$sout/Leaf-0.15.0-source-dsperate.tar.gz" ]
     check "writes Yabadabadoo archive with release version" [ -f "$sout/Leaf-0.15.0-source-yabadabadoo.tar.gz" ]
+    check "writes YabaSanshiro archive with release version" [ -f "$sout/Leaf-0.15.0-source-yabasanshiro.tar.gz" ]
+    check "leaves YabaSanshiro's checkout as it was" [ ! -e "$ys_repo/output" ]
     check "writes Flycastrophe archive with release version" [ -f "$sout/Leaf-0.15.0-source-flycastrophe.tar.gz" ]
     check "writes the recorder's archive with release version" [ -f "$sout/Leaf-0.15.0-source-leaf-recorder.tar.gz" ]
     mkdir -p "$sfx/rec-tree"
@@ -943,14 +949,16 @@ EOF
         sh -c 'grep -q "GPL-3.0-or-later" "$1" && grep -q "$2" "$1"' sh "$sout/Leaf-0.15.0-SOURCES.txt" "$ds_commit"
     check "SOURCES.txt records Yabadabadoo license and commit" \
         sh -c 'grep -q "GPL-2.0-or-later" "$1" && grep -q "$2" "$1"' sh "$sout/Leaf-0.15.0-SOURCES.txt" "$yb_commit"
+    check "SOURCES.txt records YabaSanshiro license and commit" \
+        sh -c 'grep -q "^YabaSanshiro is licensed under GPL-2.0\.$" "$1" && grep -q "$2" "$1"' sh "$sout/Leaf-0.15.0-SOURCES.txt" "$ys_commit"
     check "SOURCES.txt records Flycastrophe license and commit" \
         sh -c 'grep -q "GPL-2.0-only" "$1" && grep -q "$2" "$1"' sh "$sout/Leaf-0.15.0-SOURCES.txt" "$cs_commit"
     check "SOURCES.txt records the recorder's licences, commit and FFmpeg" \
         sh -c 'grep -q "MIT.*FFmpeg 9.8.7.*LGPL-2.1-or-later" "$1" && grep -q "$2" "$1" && grep -q "file://$3" "$1"' \
         sh "$sout/Leaf-0.15.0-SOURCES.txt" "$rec_commit" "$sfx/ffmpeg-9.8.7.tar.xz"
     check "SHA256SUMS keeps foreign lines" has "$sout/SHA256SUMS" "^$foreign_line\$"
-    check "SHA256SUMS lists all four archives plus the foreign line" \
-        same "$(wc -l <"$sout/SHA256SUMS" | tr -d ' ')" 5
+    check "SHA256SUMS lists all five archives plus the foreign line" \
+        same "$(wc -l <"$sout/SHA256SUMS" | tr -d ' ')" 6
     ds_sha1=$(sha256sum "$sout/Leaf-0.15.0-source-dsperate.tar.gz" | awk '{print $1}')
     check "SHA256SUMS records run 1 DSperate digest" has "$sout/SHA256SUMS" "^$ds_sha1  Leaf-0.15.0-source-dsperate\\.tar\\.gz\$"
 
@@ -968,7 +976,7 @@ EOF
     check "second run writes updated archive content" [ "$ds_sha1" != "$ds_sha2" ]
     check "second run keeps foreign SHA256SUMS line" has "$sout/SHA256SUMS" "^$foreign_line\$"
     check "second run replaces its own SHA256SUMS lines without duplicates" \
-        same "$(wc -l <"$sout/SHA256SUMS" | tr -d ' ')" 5
+        same "$(wc -l <"$sout/SHA256SUMS" | tr -d ' ')" 6
     check "second run updates DSperate digest in SHA256SUMS" has "$sout/SHA256SUMS" "^$ds_sha2  Leaf-0.15.0-source-dsperate\\.tar\\.gz\$"
     check "second run drops the stale DSperate digest" lacks "$sout/SHA256SUMS" "$ds_sha1"
 
@@ -989,6 +997,14 @@ EOF
     check "refuses an archive containing a .git entry" [ "$?" -ne 0 ]
     check "explains the .git rejection" has "$sfx/git.log" '\.git'
     check "writes no archive when one contains .git" [ ! -e "$sfx/out-git/Leaf-0.15.0-source-flycastrophe.tar.gz" ]
+
+    # As when its checkout has no package, or another build's source
+    FAKE_TAR_HELPER="$sfx/write-tar.py" FAKE_ARCHIVE_PAYLOAD=run4 FAKE_NO_YABASANSHIRO=1 \
+        LEAF_RELEASE_VERSION=0.15.0 \
+        DSPERATE_PAK_DIR="$ds_repo" YABADABADOO_PAK_DIR="$yb_repo" CORES_SPRUCE_DIR="$cs_repo" \
+        sh "$sleaf/xylem/make-source-archives.sh" --out "$sfx/out-yabasanshiro" >"$sfx/yabasanshiro.log" 2>&1
+    check "stops when YabaSanshiro's source can't be archived" [ "$?" -ne 0 ]
+    check "writes no archive without YabaSanshiro's" [ ! -e "$sfx/out-yabasanshiro" ]
 
     printf 'another release\n' >"$sfx/ffmpeg-9.8.7.tar.xz"
     FAKE_TAR_HELPER="$sfx/write-tar.py" FAKE_ARCHIVE_PAYLOAD=run5 \

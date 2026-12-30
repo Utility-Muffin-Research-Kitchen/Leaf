@@ -81,7 +81,7 @@ policy-tests:
 	python3 xylem/test/update-json-test.py
 	bash scripts/app-package-policy-smoke.sh
 	bash -n scripts/app-package-policy.sh scripts/app-package-policy-smoke.sh scripts/bootstrap.sh scripts/doctor.sh
-	sh -n xylem/env.sh xylem/leaf-xylem-session xylem/make-xylem-zip.sh xylem/make-zoneinfo.sh xylem/stage-xylem.sh xylem/zoneinfo-list.sh xylem/overlay/emulators/ports/launch.sh xylem/test/fake-jawakad xylem/test/run.sh xylem/test/suite.sh
+	sh -n xylem/env.sh xylem/leaf-xylem-session xylem/make-source-archives.sh xylem/make-xylem-zip.sh xylem/make-zoneinfo.sh xylem/stage-xylem.sh xylem/zoneinfo-list.sh xylem/overlay/emulators/ports/launch.sh xylem/test/fake-jawakad xylem/test/run.sh xylem/test/suite.sh
 
 pakrat-local-feed-test:
 	python3 scripts/pakrat-local-feed-test.py
@@ -150,5 +150,6 @@ xylem-source-archives:
 		LEAF_WORKSPACE_DIR="$(WORKSPACE_DIR)" LEAF_RELEASE_VERSION="$(LEAF_RELEASE_VERSION)" \
 		PORTMASTER_XYLEM_DIR="$(PORTMASTER_XYLEM_DIR)" \
 		DSPERATE_PAK_DIR="$(DSPERATE_PAK_DIR)" YABADABADOO_PAK_DIR="$(YABADABADOO_PAK_DIR)" \
+		YABASANSHIRO_STANDALONE_DIR="$(YABASANSHIRO_STANDALONE_DIR)" \
 		CORES_SPRUCE_DIR="$(CORES_SPRUCE_DIR)" LEAF_RECORDER_DIR="$(LEAF_RECORDER_DIR)" \
 		sh xylem/make-source-archives.sh $(XYLEM_SOURCE_ARCHIVES_FLAGS)

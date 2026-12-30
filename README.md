@@ -172,8 +172,9 @@ reports any unresolved libraries.
 (default `XYLEM_ZIP_FLAGS=--games --bundled --cores all --emulators all`):
 
 ```sh
-toolchain_image="$(docker image inspect --format '{{.Id}}' \
-  ghcr.io/utility-muffin-research-kitchen/xylem-toolchain:local)"
+toolchain=ghcr.io/utility-muffin-research-kitchen/xylem-toolchain@sha256:f9b553a3f140d283e55951b03fd6f7d849f8b1c9818e0ed3beab46c461d55bce
+docker pull "$toolchain"
+toolchain_image="$(docker image inspect --format '{{.Id}}' "$toolchain")"
 make xylem-zip XYLEM_PLATFORM=mlp1 LEAF_RELEASE_VERSION=1.0.0 \
   TOOLCHAIN_IMAGE="$toolchain_image"
 make xylem-zip XYLEM_PLATFORM=rgdsplus LEAF_RELEASE_VERSION=1.0.0 \
@@ -189,7 +190,10 @@ Outputs are written to `build/release/xylem/`:
 - `leaf-update.json` (compatibility stub for Leaf 0.14)
 
 `TOOLCHAIN_IMAGE` must be a full `sha256:` image ID of an `xylem-toolchain`
-image (`UMRK_TARGET_OS=xylem`). `xylem/make-xylem-zip.sh` writes
+image (`UMRK_TARGET_OS=xylem`). The digest above is the image a release is built
+with; [xylem-toolchain's README](https://github.com/Utility-Muffin-Research-Kitchen/xylem-toolchain#published-image)
+names the latest one. Don't take the ID from the `:local` or `:main` tag: on your
+machine, a tag can still be an old image. `xylem/make-xylem-zip.sh` writes
 `launcher/xylem-release` (including `min_xylem_version` from
 `xylem/min-xylem-version`) as the first ZIP entry.
 
@@ -216,11 +220,16 @@ Python bytecode.
 
 `make xylem-source-archives LEAF_RELEASE_VERSION=1.0.0` writes the source
 archives that go beside the ZIPs in a release: DSperate, Yabadabadoo,
-Flycastrophe, and the game recorder with the FFmpeg release inside it.
-`Leaf-<version>-SOURCES.txt` names the commits and licences. The first three
+YabaSanshiro, Flycastrophe, and the game recorder with the FFmpeg release inside
+it. `Leaf-<version>-SOURCES.txt` names the commits and licences. The first four
 come from the checkouts you built from. The recorder comes from the commit
 `config/leaf-recorder.lock` pins, and its FFmpeg is downloaded when the
 recorder's `build/src` doesn't have it.
+
+If one archive can't be made, the command stops and writes none. YabaSanshiro's
+package tells people to look for its archive in the Leaf release, so its archive
+is only made when `Yabasanshiro-standalone` still has the package you built and
+the source of that package. It's about 250 MB.
 
 ## Session (`xylem/leaf-xylem-session` and `xylem/env.sh`)
 

@@ -1,14 +1,19 @@
 #!/bin/sh
 # make-source-archives.sh: collect the corresponding-source archives for a Leaf
-# xylem release: DSperate, Yabadabadoo with its 32-bit RetroArch, Flycastrophe,
-# and the game recorder with the FFmpeg release that is linked into it.
+# xylem release: DSperate, Yabadabadoo with its 32-bit RetroArch, YabaSanshiro,
+# Flycastrophe, and the game recorder with the FFmpeg release that is linked
+# into it.
 #
 #   xylem/make-source-archives.sh [--out DIR]
 #
-# Reads DSPERATE_PAK_DIR, YABADABADOO_PAK_DIR and CORES_SPRUCE_DIR (defaulting
-# beside this repo or under LEAF_WORKSPACE_DIR, as stage-xylem.sh does). Each
-# repository must have no tracked git changes so the archive matches a commit;
-# untracked files are allowed.
+# Reads DSPERATE_PAK_DIR, YABADABADOO_PAK_DIR, YABASANSHIRO_STANDALONE_DIR and
+# CORES_SPRUCE_DIR (defaulting beside this repo or under LEAF_WORKSPACE_DIR, as
+# stage-xylem.sh does). Each repository must have no tracked git changes so the
+# archive matches a commit; untracked files are allowed.
+#
+# YabaSanshiro's package names its archive as the one from this script. Its
+# dist-source target needs the package it built, and refuses when the source
+# there isn't that program's.
 #
 # The recorder comes from LEAF_RECORDER_DIR at the commit config/leaf-recorder.lock
 # pins, whatever is checked out there. Its FFmpeg is the release that commit's
@@ -18,6 +23,7 @@
 # Out: build/release/xylem (or DIR), holding:
 #   Leaf-VERSION-source-dsperate.tar.gz
 #   Leaf-VERSION-source-yabadabadoo.tar.gz
+#   Leaf-VERSION-source-yabasanshiro.tar.gz
 #   Leaf-VERSION-source-flycastrophe.tar.gz
 #   Leaf-VERSION-source-leaf-recorder.tar.gz
 #   Leaf-VERSION-SOURCES.txt
@@ -55,6 +61,7 @@ out=$(python3 -c 'import os, sys; print(os.path.abspath(sys.argv[1]))' "$out")
 workspace=${LEAF_WORKSPACE_DIR:-$(cd "$leaf/.." && pwd)}
 DSPERATE_PAK_DIR=${DSPERATE_PAK_DIR:-$workspace/DSperate-pak}
 YABADABADOO_PAK_DIR=${YABADABADOO_PAK_DIR:-$workspace/Yabadabadoo-pak}
+YABASANSHIRO_STANDALONE_DIR=${YABASANSHIRO_STANDALONE_DIR:-$workspace/Yabasanshiro-standalone}
 CORES_SPRUCE_DIR=${CORES_SPRUCE_DIR:-$workspace/Cores-spruce}
 LEAF_RECORDER_DIR=${LEAF_RECORDER_DIR:-$workspace/leaf-recorder}
 
@@ -92,14 +99,17 @@ repo_label() {
 
 check_repo_clean "$DSPERATE_PAK_DIR"
 check_repo_clean "$YABADABADOO_PAK_DIR"
+check_repo_clean "$YABASANSHIRO_STANDALONE_DIR"
 check_repo_clean "$CORES_SPRUCE_DIR"
 
 dsperate_commit=$(git -C "$DSPERATE_PAK_DIR" rev-parse HEAD)
 yabadabadoo_commit=$(git -C "$YABADABADOO_PAK_DIR" rev-parse HEAD)
+yabasanshiro_commit=$(git -C "$YABASANSHIRO_STANDALONE_DIR" rev-parse HEAD)
 cores_spruce_commit=$(git -C "$CORES_SPRUCE_DIR" rev-parse HEAD)
 
 dsperate_repo=$(repo_label "$DSPERATE_PAK_DIR")
 yabadabadoo_repo=$(repo_label "$YABADABADOO_PAK_DIR")
+yabasanshiro_repo=$(repo_label "$YABASANSHIRO_STANDALONE_DIR")
 cores_spruce_repo=$(repo_label "$CORES_SPRUCE_DIR")
 
 flycastrophe_upstream_url=
@@ -142,6 +152,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 dsperate_name=Leaf-$version-source-dsperate.tar.gz
 yabadabadoo_name=Leaf-$version-source-yabadabadoo.tar.gz
+yabasanshiro_name=Leaf-$version-source-yabasanshiro.tar.gz
 flycastrophe_name=Leaf-$version-source-flycastrophe.tar.gz
 recorder_name=Leaf-$version-source-leaf-recorder.tar.gz
 
@@ -184,6 +195,14 @@ make -C "$YABADABADOO_PAK_DIR" dist-source
 yabadabadoo_src=$YABADABADOO_PAK_DIR/build/dist/yabadabadoo-pak-source.tar.gz
 [ -f "$yabadabadoo_src" ] || die "make -C $YABADABADOO_PAK_DIR dist-source left no $yabadabadoo_src"
 cp -f "$yabadabadoo_src" "$tmp/$yabadabadoo_name"
+
+say "building YabaSanshiro corresponding source"
+mkdir "$tmp/yabasanshiro"
+OUTPUT_DIR=$tmp/yabasanshiro make -C "$YABASANSHIRO_STANDALONE_DIR" dist-source
+set -- "$tmp/yabasanshiro"/*.tar.gz
+[ $# -eq 1 ] && [ -f "$1" ] ||
+	die "make -C $YABASANSHIRO_STANDALONE_DIR dist-source didn't leave one archive"
+mv -f "$1" "$tmp/$yabasanshiro_name"
 
 say "building Flycastrophe corresponding source"
 flycastrophe_script=$CORES_SPRUCE_DIR/scripts/mlp1-flycastrophe-source.sh
@@ -240,7 +259,7 @@ EOF
 }
 
 # Validate every archive before moving anything into the output directory.
-for name in "$dsperate_name" "$yabadabadoo_name" "$flycastrophe_name" "$recorder_name"; do
+for name in "$dsperate_name" "$yabadabadoo_name" "$yabasanshiro_name" "$flycastrophe_name" "$recorder_name"; do
 	check_archive "$tmp/$name"
 done
 
@@ -257,13 +276,14 @@ update_sha256sums() {
 }
 
 mkdir -p "$out"
-for name in "$dsperate_name" "$yabadabadoo_name" "$flycastrophe_name" "$recorder_name"; do
+for name in "$dsperate_name" "$yabadabadoo_name" "$yabasanshiro_name" "$flycastrophe_name" "$recorder_name"; do
 	mv -f "$tmp/$name" "$out/$name"
 	update_sha256sums "$name"
 done
 
 dsperate_sha=$(hash_file "$out/$dsperate_name" | awk '{print $1}')
 yabadabadoo_sha=$(hash_file "$out/$yabadabadoo_name" | awk '{print $1}')
+yabasanshiro_sha=$(hash_file "$out/$yabasanshiro_name" | awk '{print $1}')
 flycastrophe_sha=$(hash_file "$out/$flycastrophe_name" | awk '{print $1}')
 recorder_sha=$(hash_file "$out/$recorder_name" | awk '{print $1}')
 
@@ -281,6 +301,11 @@ sources_file=$out/Leaf-$version-SOURCES.txt
 	echo "Archive: $yabadabadoo_name"
 	echo "SHA-256: $yabadabadoo_sha"
 	echo ""
+	echo "YabaSanshiro is licensed under GPL-2.0."
+	echo "It was built from $yabasanshiro_repo at commit $yabasanshiro_commit."
+	echo "Archive: $yabasanshiro_name"
+	echo "SHA-256: $yabasanshiro_sha"
+	echo ""
 	echo "Flycastrophe is licensed under GPL-2.0-only."
 	echo "It was built from $cores_spruce_repo at commit $cores_spruce_commit."
 	if [ -n "$flycastrophe_upstream_url" ] && [ -n "$flycastrophe_upstream_commit" ]; then
@@ -297,4 +322,4 @@ sources_file=$out/Leaf-$version-SOURCES.txt
 } > "$tmp/SOURCES.txt"
 mv -f "$tmp/SOURCES.txt" "$sources_file"
 
-say "wrote $dsperate_name, $yabadabadoo_name, $flycastrophe_name, $recorder_name and ${sources_file##*/} in $out"
+say "wrote $dsperate_name, $yabadabadoo_name, $yabasanshiro_name, $flycastrophe_name, $recorder_name and ${sources_file##*/} in $out"
