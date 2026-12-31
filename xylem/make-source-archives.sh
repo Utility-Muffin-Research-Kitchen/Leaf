@@ -4,7 +4,12 @@
 # Flycastrophe, and the game recorder with the FFmpeg release that is linked
 # into it.
 #
-#   xylem/make-source-archives.sh [--out DIR]
+#   xylem/make-source-archives.sh [--out DIR] [--list-to DIR]
+#
+# The archives don't go in Leaf's own release, where people took them for
+# something to install. They go in the leaf-sources repository, in a release
+# with Leaf's tag. Leaf's release has SOURCES.txt, which links to them:
+# --list-to puts a copy of it in the folder with the ZIPs.
 #
 # Reads DSPERATE_PAK_DIR, YABADABADOO_PAK_DIR, YABASANSHIRO_STANDALONE_DIR and
 # CORES_SPRUCE_DIR (defaulting beside this repo or under LEAF_WORKSPACE_DIR, as
@@ -20,7 +25,7 @@
 # versions.env names: the copy the recorder's build left in build/src, or a
 # download. In the archive it sits in build/src again, where that build looks.
 #
-# Out: build/release/xylem (or DIR), holding:
+# Out: build/release/sources (or DIR), holding:
 #   Leaf-VERSION-source-dsperate.tar.gz
 #   Leaf-VERSION-source-yabadabadoo.tar.gz
 #   Leaf-VERSION-source-yabasanshiro.tar.gz
@@ -29,17 +34,25 @@
 #   Leaf-VERSION-SOURCES.txt
 #   SHA256SUMS (lines for other files are kept; lines for these archives are
 #               replaced)
+# The SHA256SUMS beside the ZIPs is another file, and has no lines for these.
 #
 # VERSION comes from xylem/make-xylem-zip.sh --print-version.
 set -eu
 
 leaf=$(cd "$(dirname "$0")/.." && pwd)
-out=$leaf/build/release/xylem
+out=$leaf/build/release/sources
+list_to=
+releases=https://github.com/Utility-Muffin-Research-Kitchen/leaf-sources/releases
 while [ $# -gt 0 ]; do
 	case $1 in
 	--out)
 		[ $# -ge 2 ] && [ -n "$2" ] || { echo "make-source-archives: --out needs a directory" >&2; exit 2; }
 		out=$2
+		shift
+		;;
+	--list-to)
+		[ $# -ge 2 ] && [ -n "$2" ] || { echo "make-source-archives: --list-to needs a directory" >&2; exit 2; }
+		list_to=$2
 		shift
 		;;
 	-h|--help)
@@ -58,6 +71,7 @@ die() { echo "make-source-archives: $*" >&2; exit 1; }
 say() { echo "make-source-archives: $*"; }
 
 out=$(python3 -c 'import os, sys; print(os.path.abspath(sys.argv[1]))' "$out")
+[ -z "$list_to" ] || list_to=$(python3 -c 'import os, sys; print(os.path.abspath(sys.argv[1]))' "$list_to")
 workspace=${LEAF_WORKSPACE_DIR:-$(cd "$leaf/.." && pwd)}
 DSPERATE_PAK_DIR=${DSPERATE_PAK_DIR:-$workspace/DSperate-pak}
 YABADABADOO_PAK_DIR=${YABADABADOO_PAK_DIR:-$workspace/Yabadabadoo-pak}
@@ -291,20 +305,25 @@ sources_file=$out/Leaf-$version-SOURCES.txt
 {
 	echo "Corresponding source archives for Leaf $version on xylem."
 	echo ""
+	echo "Download them from $releases/tag/v$version"
+	echo ""
 	echo "DSperate is licensed under GPL-3.0-or-later."
 	echo "It was built from $dsperate_repo at commit $dsperate_commit."
 	echo "Archive: $dsperate_name"
 	echo "SHA-256: $dsperate_sha"
+	echo "Download: $releases/download/v$version/$dsperate_name"
 	echo ""
 	echo "Yabadabadoo is licensed under GPL-2.0-or-later and its 32-bit RetroArch is licensed under GPL-3.0-or-later."
 	echo "It was built from $yabadabadoo_repo at commit $yabadabadoo_commit."
 	echo "Archive: $yabadabadoo_name"
 	echo "SHA-256: $yabadabadoo_sha"
+	echo "Download: $releases/download/v$version/$yabadabadoo_name"
 	echo ""
 	echo "YabaSanshiro is licensed under GPL-2.0."
 	echo "It was built from $yabasanshiro_repo at commit $yabasanshiro_commit."
 	echo "Archive: $yabasanshiro_name"
 	echo "SHA-256: $yabasanshiro_sha"
+	echo "Download: $releases/download/v$version/$yabasanshiro_name"
 	echo ""
 	echo "Flycastrophe is licensed under GPL-2.0-only."
 	echo "It was built from $cores_spruce_repo at commit $cores_spruce_commit."
@@ -313,13 +332,20 @@ sources_file=$out/Leaf-$version-SOURCES.txt
 	fi
 	echo "Archive: $flycastrophe_name"
 	echo "SHA-256: $flycastrophe_sha"
+	echo "Download: $releases/download/v$version/$flycastrophe_name"
 	echo ""
 	echo "The game recorder (leaf-recorder) is licensed under MIT and contains libraries of FFmpeg $ffmpeg_version, unchanged, licensed under LGPL-2.1-or-later."
 	echo "It was built from $recorder_repo at commit $RECORDER_COMMIT."
 	echo "FFmpeg's source is $ffmpeg_url, in the archive as build/src/ffmpeg-$ffmpeg_version.tar.xz. licenses/README.md in the archive says how to build the recorder with another FFmpeg."
 	echo "Archive: $recorder_name"
 	echo "SHA-256: $recorder_sha"
+	echo "Download: $releases/download/v$version/$recorder_name"
 } > "$tmp/SOURCES.txt"
 mv -f "$tmp/SOURCES.txt" "$sources_file"
+if [ -n "$list_to" ]; then
+	mkdir -p "$list_to"
+	cp -f "$sources_file" "$list_to/"
+fi
 
 say "wrote $dsperate_name, $yabadabadoo_name, $yabasanshiro_name, $flycastrophe_name, $recorder_name and ${sources_file##*/} in $out"
+[ -z "$list_to" ] || say "copied ${sources_file##*/} to $list_to"

@@ -926,10 +926,14 @@ EOF
 
     foreign_line="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  Leaf-0.15.0-xylem-mlp1.zip"
     printf '%s\n' "$foreign_line" >"$sout/SHA256SUMS"
+    # The folder with the ZIPs, which only gets a copy of SOURCES.txt
+    szips="$sfx/zips"
+    mkdir -p "$szips"
+    printf '%s\n' "$foreign_line" >"$szips/SHA256SUMS"
     FAKE_TAR_HELPER="$sfx/write-tar.py" FAKE_ARCHIVE_PAYLOAD=run1 \
         LEAF_RELEASE_VERSION=0.15.0 \
         DSPERATE_PAK_DIR="$ds_repo" YABADABADOO_PAK_DIR="$yb_repo" CORES_SPRUCE_DIR="$cs_repo" \
-        sh "$sleaf/xylem/make-source-archives.sh" --out "$sout" >"$sfx/run1.log" 2>&1
+        sh "$sleaf/xylem/make-source-archives.sh" --out "$sout" --list-to "$szips" >"$sfx/run1.log" 2>&1
     check "collects all five source archives" [ "$?" -eq 0 ]
     check "writes DSperate archive with release version" [ -f "$sout/Leaf-0.15.0-source-dsperate.tar.gz" ]
     check "writes Yabadabadoo archive with release version" [ -f "$sout/Leaf-0.15.0-source-yabadabadoo.tar.gz" ]
@@ -956,6 +960,19 @@ EOF
     check "SOURCES.txt records the recorder's licences, commit and FFmpeg" \
         sh -c 'grep -q "MIT.*FFmpeg 9.8.7.*LGPL-2.1-or-later" "$1" && grep -q "$2" "$1" && grep -q "file://$3" "$1"' \
         sh "$sout/Leaf-0.15.0-SOURCES.txt" "$rec_commit" "$sfx/ffmpeg-9.8.7.tar.xz"
+    s_releases=https://github.com/Utility-Muffin-Research-Kitchen/leaf-sources/releases
+    check "SOURCES.txt links to the release in leaf-sources" \
+        grep -qxF "Download them from $s_releases/tag/v0.15.0" "$sout/Leaf-0.15.0-SOURCES.txt"
+    for _p in dsperate yabadabadoo yabasanshiro flycastrophe leaf-recorder; do
+        check "SOURCES.txt links to the archive of $_p" \
+            grep -qxF "Download: $s_releases/download/v0.15.0/Leaf-0.15.0-source-$_p.tar.gz" \
+            "$sout/Leaf-0.15.0-SOURCES.txt"
+    done
+    check "puts the same SOURCES.txt with the ZIPs" \
+        cmp "$sout/Leaf-0.15.0-SOURCES.txt" "$szips/Leaf-0.15.0-SOURCES.txt"
+    check "puts nothing else with the ZIPs" \
+        same "$(ls "$szips" | tr '\n' ' ')" "Leaf-0.15.0-SOURCES.txt SHA256SUMS "
+    check "leaves the ZIPs' SHA256SUMS as it was" same "$(cat "$szips/SHA256SUMS")" "$foreign_line"
     check "SHA256SUMS keeps foreign lines" has "$sout/SHA256SUMS" "^$foreign_line\$"
     check "SHA256SUMS lists all five archives plus the foreign line" \
         same "$(wc -l <"$sout/SHA256SUMS" | tr -d ' ')" 6
@@ -979,6 +996,20 @@ EOF
         same "$(wc -l <"$sout/SHA256SUMS" | tr -d ' ')" 6
     check "second run updates DSperate digest in SHA256SUMS" has "$sout/SHA256SUMS" "^$ds_sha2  Leaf-0.15.0-source-dsperate\\.tar\\.gz\$"
     check "second run drops the stale DSperate digest" lacks "$sout/SHA256SUMS" "$ds_sha1"
+
+    # A beta, in the default folder and with no copy of the list
+    FAKE_TAR_HELPER="$sfx/write-tar.py" FAKE_ARCHIVE_PAYLOAD=beta \
+        LEAF_RELEASE_VERSION=0.15.0-beta.2 \
+        DSPERATE_PAK_DIR="$ds_repo" YABADABADOO_PAK_DIR="$yb_repo" CORES_SPRUCE_DIR="$cs_repo" \
+        sh "$sleaf/xylem/make-source-archives.sh" >"$sfx/beta.log" 2>&1
+    check "collects a beta's archives in build/release/sources" [ "$?" -eq 0 ]
+    check "a beta's SOURCES.txt links to the beta's release" \
+        grep -qxF "Download them from $s_releases/tag/v0.15.0-beta.2" \
+        "$sleaf/build/release/sources/Leaf-0.15.0-beta.2-SOURCES.txt"
+    check "a beta's archives are linked by its tag and name" \
+        grep -qxF "Download: $s_releases/download/v0.15.0-beta.2/Leaf-0.15.0-beta.2-source-dsperate.tar.gz" \
+        "$sleaf/build/release/sources/Leaf-0.15.0-beta.2-SOURCES.txt"
+    check "makes no folder for the ZIPs by itself" [ ! -e "$sleaf/build/release/xylem" ]
 
     printf 'dirty\n' >>"$ds_repo/tracked.txt"
     FAKE_TAR_HELPER="$sfx/write-tar.py" FAKE_ARCHIVE_PAYLOAD=run3 \

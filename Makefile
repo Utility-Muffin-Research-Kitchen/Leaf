@@ -33,7 +33,7 @@ help:
 	@echo "  make xylem-update-json LEAF_RELEASE_VERSION=X.Y.Z"
 	@echo "                                            write and check leaf-xylem-update.json and leaf-update.json for all boards"
 	@echo "  make xylem-source-archives [LEAF_RELEASE_VERSION=...]"
-	@echo "                                            collect the corresponding-source archives for a xylem release"
+	@echo "                                            collect the corresponding-source archives for leaf-sources"
 
 bootstrap:
 	@LEAF_WORKSPACE_DIR="$(WORKSPACE_DIR)" scripts/bootstrap.sh $(REQUIRED_REPOS) --optional $(OPTIONAL_PRIVATE_REPOS) $(OPTIONAL_EXAMPLE_REPOS)
@@ -152,4 +152,4 @@ xylem-source-archives:
 		DSPERATE_PAK_DIR="$(DSPERATE_PAK_DIR)" YABADABADOO_PAK_DIR="$(YABADABADOO_PAK_DIR)" \
 		YABASANSHIRO_STANDALONE_DIR="$(YABASANSHIRO_STANDALONE_DIR)" \
 		CORES_SPRUCE_DIR="$(CORES_SPRUCE_DIR)" LEAF_RECORDER_DIR="$(LEAF_RECORDER_DIR)" \
-		sh xylem/make-source-archives.sh $(XYLEM_SOURCE_ARCHIVES_FLAGS)
+		sh xylem/make-source-archives.sh --list-to build/release/xylem $(XYLEM_SOURCE_ARCHIVES_FLAGS)

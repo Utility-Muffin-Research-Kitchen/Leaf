@@ -219,15 +219,21 @@ no symlinks, no user data roots, no Nintendo DS BIOS/firmware files, and no
 Python bytecode.
 
 `make xylem-source-archives LEAF_RELEASE_VERSION=1.0.0` writes the source
-archives that go beside the ZIPs in a release: DSperate, Yabadabadoo,
+archives of a release to `build/release/sources/`: DSperate, Yabadabadoo,
 YabaSanshiro, Flycastrophe, and the game recorder with the FFmpeg release inside
-it. `Leaf-<version>-SOURCES.txt` names the commits and licences. The first four
-come from the checkouts you built from. The recorder comes from the commit
-`config/leaf-recorder.lock` pins, and its FFmpeg is downloaded when the
-recorder's `build/src` doesn't have it.
+it. They have a `SHA256SUMS` of their own. Publish that folder in
+[leaf-sources](https://github.com/Utility-Muffin-Research-Kitchen/leaf-sources),
+in a release with the same tag as Leaf's, before you publish Leaf.
+`Leaf-<version>-SOURCES.txt` names the commits and licences and links to each
+archive. A copy of it goes to `build/release/xylem/`, because it belongs in
+Leaf's own release too.
+
+The first four come from the checkouts you built from. The recorder comes from
+the commit `config/leaf-recorder.lock` pins, and its FFmpeg is downloaded when
+the recorder's `build/src` doesn't have it.
 
 If one archive can't be made, the command stops and writes none. YabaSanshiro's
-package tells people to look for its archive in the Leaf release, so its archive
+package tells people to look for its archive in leaf-sources, so its archive
 is only made when `Yabasanshiro-standalone` still has the package you built and
 the source of that package. It's about 250 MB.
 
