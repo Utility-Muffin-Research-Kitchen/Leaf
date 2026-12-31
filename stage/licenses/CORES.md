@@ -22,6 +22,10 @@ or for Flycastrophe in
 `Leaf-<version>-SOURCES.txt`, which is in the same release as your Leaf ZIP,
 names the Cores-spruce commit that your cores come from.
 
+[leaf-sources](https://github.com/Utility-Muffin-Research-Kitchen/leaf-sources/releases)
+has the complete source of DSperate, Yabadabadoo, YabaSanshiro and Flycastrophe as
+archives, in the release with the number of your Leaf version.
+
 Most libretro cores are built from those commits unchanged. Seven have a patch
 of ours, which the table links to. EasyRPG has one changed line in the build
 files of mpg123, a library inside it.
